@@ -60,7 +60,7 @@ public final class StructurePick {
      * @return the lowest known corner height, empty if no corner is known
      */
     public static OptionalInt lowestStartTerrain(long seed, int chunkX, int chunkZ, IntBinaryOperator heightAt) {
-        int rotation = WorldgenRandoms.largeFeature(seed, chunkX, chunkZ).nextInt(4);
+        int rotation = startRotation(seed, chunkX, chunkZ);
         int dx = rotation == 1 || rotation == 2 ? -5 : 5;
         int dz = rotation == 2 || rotation == 3 ? -5 : 5;
         int x = chunkX * 16 + 7;
@@ -75,5 +75,13 @@ public final class StructurePick {
             lowest = Math.min(lowest, h);
         }
         return known ? OptionalInt.of(lowest) : OptionalInt.empty();
+    }
+
+    /**
+     * {@code Rotation.getRandom(context.random())} as an ordinal (NONE, CLOCKWISE_90, CLOCKWISE_180,
+     * COUNTERCLOCKWISE_90): {@code Util.getRandom} draws {@code nextInt(4)}.
+     */
+    static int startRotation(long seed, int chunkX, int chunkZ) {
+        return WorldgenRandoms.largeFeature(seed, chunkX, chunkZ).nextInt(4);
     }
 }
