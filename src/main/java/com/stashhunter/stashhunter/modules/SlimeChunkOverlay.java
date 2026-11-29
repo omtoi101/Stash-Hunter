@@ -1,6 +1,7 @@
 package com.stashhunter.stashhunter.modules;
 
 import com.stashhunter.stashhunter.StashHunter;
+import com.stashhunter.stashhunter.structures.SeedService;
 import com.stashhunter.stashhunter.utils.SlimeChunks;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
@@ -8,16 +9,13 @@ import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 import java.util.OptionalLong;
 
 /**
  * Marks slime chunks around the player. Java Edition slime chunks depend on the world seed, which
- * the server doesn't send: in singleplayer it is read from the integrated server, in multiplayer it
- * has to be entered in world-seed.
+ * the server doesn't send: it comes from SeedService (.sh seed, SeedCracker X or the singleplayer world).
  */
 public class SlimeChunkOverlay extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -25,8 +23,9 @@ public class SlimeChunkOverlay extends Module {
 
     private final Setting<String> worldSeed = sgGeneral.add(new StringSetting.Builder()
         .name("world-seed")
-        .description("The world seed (number or text, like the Create World screen). Ignored in singleplayer, where the real seed is used.")
+        .description("Deprecated, moved to .sh seed")
         .defaultValue("")
+        .visible(() -> false)
         .build()
     );
 
@@ -74,12 +73,6 @@ public class SlimeChunkOverlay extends Module {
     private long cachedSeed;
     private int cachedCenterX, cachedCenterZ, cachedRadius = -1;
     private boolean warnedNoSeed;
-    // Parsed world-seed, re-parsed only when the text changes (onRender runs every frame).
-    private String parsedSeedText;
-    private OptionalLong parsedSeed = OptionalLong.empty();
-    // Seed of the integrated server it was read from; a world's seed never changes while it runs.
-    private IntegratedServer seedServer;
-    private long serverSeed;
 
     public SlimeChunkOverlay() {
         super(StashHunter.CATEGORY, "slime-chunks", "Marks slime chunks around you (needs the world seed in multiplayer).");
@@ -89,7 +82,15 @@ public class SlimeChunkOverlay extends Module {
     public void onActivate() {
         cachedRadius = -1;
         warnedNoSeed = false;
-        seedServer = null;
+    }
+
+    /** The old global world-seed text; only read once, to hand it to the first server joined. */
+    public String legacyWorldSeed() {
+        return worldSeed.get();
+    }
+
+    public void clearLegacyWorldSeed() {
+        worldSeed.set("");
     }
 
     @EventHandler
@@ -97,11 +98,11 @@ public class SlimeChunkOverlay extends Module {
         if (mc.level == null || mc.player == null || event.renderer == null) return;
         if (mc.level.dimension() != Level.OVERWORLD) return;
 
-        OptionalLong seed = currentSeed();
+        OptionalLong seed = SeedService.seed();
         if (seed.isEmpty()) {
             // In singleplayer an empty seed only means the integrated server is starting/stopping.
             if (!warnedNoSeed && mc.getSingleplayerServer() == null) {
-                warning("No world seed set - enter it in the world-seed setting.");
+                warning("No world seed - use .sh seed <seed>");
                 warnedNoSeed = true;
             }
             return;
@@ -121,27 +122,6 @@ public class SlimeChunkOverlay extends Module {
             double minZ = cached[i + 1] * 16.0;
             event.renderer.box(minX, y, minZ, minX + 16, y, minZ + 16, sideColor.get(), lineColor.get(), shapeMode.get(), 0);
         }
-    }
-
-    private OptionalLong currentSeed() {
-        IntegratedServer server = mc.getSingleplayerServer();
-        if (server != null) {
-            if (server != seedServer) {
-                // overworld() is a plain map lookup and is null while the server starts or stops.
-                ServerLevel overworld = server.overworld();
-                if (overworld == null) return OptionalLong.empty();
-                serverSeed = overworld.getSeed();
-                seedServer = server;
-            }
-            return OptionalLong.of(serverSeed);
-        }
-        seedServer = null;
-        String text = worldSeed.get();
-        if (!text.equals(parsedSeedText)) {
-            parsedSeed = SlimeChunks.parseSeed(text);
-            parsedSeedText = text;
-        }
-        return parsedSeed;
     }
 
     private void recompute(long seed, int cx, int cz, int r) {

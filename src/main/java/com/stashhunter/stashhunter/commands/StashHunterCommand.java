@@ -2,14 +2,18 @@ package com.stashhunter.stashhunter.commands;
 
 import com.stashhunter.stashhunter.modules.StashHunterModule;
 import com.stashhunter.stashhunter.modules.AutoElytraRepair;
+import com.stashhunter.stashhunter.structures.ResolvedSeed;
+import com.stashhunter.stashhunter.structures.SeedService;
 import com.stashhunter.stashhunter.utils.Config;
 import com.stashhunter.stashhunter.utils.ElytraController;
 import com.stashhunter.stashhunter.utils.GridWaypoints;
+import com.stashhunter.stashhunter.utils.SlimeChunks;
 import com.stashhunter.stashhunter.utils.SpiralWaypoints;
 import com.stashhunter.stashhunter.utils.TripHistory;
 import com.stashhunter.stashhunter.utils.TripManager;
 import com.stashhunter.stashhunter.utils.TripManager.TripData;
 import com.stashhunter.stashhunter.utils.WaypointPath;
+import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -26,6 +30,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 
 public class StashHunterCommand extends Command {
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
@@ -275,6 +281,48 @@ public class StashHunterCommand extends Command {
             )
         );
 
+        // World seed of this server, for the structure locator and slime-chunks. Only "show" prints it.
+        builder.then(literal("seed")
+            .executes(context -> seedStatus())
+            .then(literal("show")
+                .executes(context -> {
+                    Optional<ResolvedSeed> seed = SeedService.resolved();
+                    if (seed.isEmpty()) error("No world seed - use .sh seed <seed>");
+                    else info("World seed: %d (%s)", seed.get().seed(), seed.get().source().label());
+                    return SINGLE_SUCCESS;
+                })
+            )
+            .then(literal("clear")
+                .executes(context -> {
+                    String server = SeedService.serverName();
+                    if (server == null) {
+                        error("Join a world first.");
+                        return SINGLE_SUCCESS;
+                    }
+                    SeedService.clear();
+                    info("World seed cleared for %s.", server);
+                    return SINGLE_SUCCESS;
+                })
+            )
+            .then(argument("seed", StringArgumentType.word())
+                .executes(context -> {
+                    String server = SeedService.serverName();
+                    if (server == null) {
+                        error("Join a world first.");
+                        return SINGLE_SUCCESS;
+                    }
+                    OptionalLong seed = SlimeChunks.parseSeed(StringArgumentType.getString(context, "seed"));
+                    if (seed.isEmpty()) {
+                        error("No world seed - use .sh seed <seed>");
+                        return SINGLE_SUCCESS;
+                    }
+                    SeedService.setManual(seed.getAsLong());
+                    info("World seed set for %s.", server);
+                    return SINGLE_SUCCESS;
+                })
+            )
+        );
+
         // Help command
         builder.then(literal("help")
             .executes(context -> {
@@ -290,6 +338,7 @@ public class StashHunterCommand extends Command {
                 info("§7.stashhunter status §f- Show current status and progress");
                 info("§7.stashhunter altitude [y] §f- Show or set the flight altitude (100-400, applies to the current flight)");
                 info("§7.stashhunter diag §f- Show scan diagnostics: chunks, signals, rejected candidates, hints and stashes");
+                info("§7.stashhunter seed [<seed>|show|clear] §f- Show, set or clear this server's world seed (structure filter, slime-chunks)");
                 info("§7.stashhunter repair §f- Show elytra repair status");
                 info("§7.stashhunter repair toggle §f- Toggle auto elytra repair");
                 info("§7.stashhunter help §f- Show this help message");
@@ -384,6 +433,30 @@ public class StashHunterCommand extends Command {
             // Absolute coordinate
             return Integer.parseInt(coordStr);
         }
+    }
+
+    // Where the seed came from (never the seed itself) and whether the structure filter can use it.
+    private int seedStatus() {
+        Optional<ResolvedSeed> seed = SeedService.resolved();
+        if (seed.isEmpty()) {
+            info("No world seed - use .sh seed <seed>");
+            return SINGLE_SUCCESS;
+        }
+        info("World seed: set (%s)", seed.get().source().label());
+        String filter;
+        if (!useSeedStructures()) filter = "off (use-seed-structures)";
+        else if (!SeedService.hasWorldgenData()) filter = "off (no structure data)";
+        else if (SeedService.mismatch()) filter = "off (seed placement does not match this server)";
+        else filter = "on";
+        info("Seed structure filter: %s", filter);
+        return SINGLE_SUCCESS;
+    }
+
+    // Looked up by name: stash-hunter owns the setting, and without it the filter counts as on.
+    private static boolean useSeedStructures() {
+        StashHunterModule module = Modules.get().get(StashHunterModule.class);
+        Setting<?> setting = module == null ? null : module.settings.get("use-seed-structures");
+        return setting == null || !Boolean.FALSE.equals(setting.get());
     }
 
     // A running elytra repair has paused the flight itself; tell it not to resume afterwards.

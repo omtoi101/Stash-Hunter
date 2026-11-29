@@ -27,6 +27,7 @@ import com.stashhunter.stashhunter.modules.AutoLogout;
 import com.stashhunter.stashhunter.modules.DroppedItemEsp;
 import com.stashhunter.stashhunter.modules.MobGearEsp;
 import com.stashhunter.stashhunter.modules.TunnelEsp;
+import com.stashhunter.stashhunter.structures.SeedService;
 import com.mojang.logging.LogUtils;
 import meteordevelopment.meteorclient.addons.GithubRepo;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
@@ -49,6 +50,7 @@ public class StashHunter extends MeteorAddon {
 
         Config.load();
         Config.validate();
+        SeedService.init();
 
         // No Fabric API lifecycle events available; a JVM hook flushes the debounced config save,
         // a trip save still queued and the queued webhooks. Local files first: they're fast,

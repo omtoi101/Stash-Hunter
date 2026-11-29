@@ -19,6 +19,13 @@ class SeedStoreTest {
     }
 
     @Test
+    void resolvedSeedDoesNotPrintTheSeed() {
+        String text = new ResolvedSeed(-4172144997902289642L, SeedSource.MANUAL).toString();
+        assertFalse(text.contains("4172144997902289642"), text);
+        assertEquals("ResolvedSeed[source=manual]", text);
+    }
+
+    @Test
     void manualBeatsSeedCrackerBeatsSingleplayer() {
         SeedStore store = SeedStore.load(file());
         assertEquals(new ResolvedSeed(7, SeedSource.SINGLEPLAYER), store.resolve("s", OptionalLong.of(7)).orElseThrow());

@@ -17,6 +17,9 @@
   "entrypoints": {
     "meteor": [
       "com.stashhunter.stashhunter.StashHunter"
+    ],
+    "seedcrackerx": [
+      "com.stashhunter.stashhunter.seedcracker.SeedCrackerEntrypoint"
     ]
   },
   "custom": {
@@ -31,6 +34,7 @@
     "baritone-meteor": "~26.3-"
   },
   "suggests": {
-    "xaerominimap": "*"
+    "xaerominimap": "*",
+    "seedcrackerx": "*"
   }
 }
