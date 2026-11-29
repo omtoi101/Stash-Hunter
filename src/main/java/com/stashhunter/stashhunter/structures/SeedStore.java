@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -66,10 +67,7 @@ public final class SeedStore {
             }
         } catch (NoSuchFileException e) {
             // no seeds saved yet
-        } catch (IOException e) {
-            store.readFailed = true;
-            LOG.warn("Could not read seed file {}; it will not be saved this session", file);
-        } catch (JsonParseException | IllegalStateException | ClassCastException | NumberFormatException e) {
+        } catch (CharacterCodingException | JsonParseException | IllegalStateException | ClassCastException | NumberFormatException e) {
             // The exception message is never printed: a parse error can quote file content.
             store.entries.clear();
             Path backup = file.resolveSibling(file.getFileName() + ".corrupt");
@@ -80,6 +78,9 @@ public final class SeedStore {
                 store.readFailed = true;
                 LOG.warn("Could not read seed file {}; it will not be saved this session", file);
             }
+        } catch (IOException e) {
+            store.readFailed = true;
+            LOG.warn("Could not read seed file {}; it will not be saved this session", file);
         }
         return store;
     }

@@ -90,6 +90,16 @@ class SeedStoreTest {
     }
 
     @Test
+    void nonUtf8FileIsMovedAsideAndSavingWorks() throws IOException {
+        Files.writeString(file(), "{\"a\": {\"manual\": \"5\"}}", java.nio.charset.StandardCharsets.UTF_16);
+        SeedStore store = SeedStore.load(file());
+        assertTrue(store.resolve("a", OptionalLong.empty()).isEmpty());
+        assertTrue(Files.exists(dir.resolve("seeds.json.corrupt")));
+        store.setManual("a", 9);
+        assertEquals(9, SeedStore.load(file()).resolve("a", OptionalLong.empty()).orElseThrow().seed());
+    }
+
+    @Test
     void legacySeedGoesToTheFirstServerOnly() {
         SeedStore store = SeedStore.load(file());
         assertEquals(Optional.of(123L), store.migrateLegacy("a", "123"));
