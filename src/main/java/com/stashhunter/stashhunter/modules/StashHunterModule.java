@@ -1332,7 +1332,7 @@ public class StashHunterModule extends Module {
         int now = tickCounter;
         boolean mismatch = locator.judge(dim,
             chunk -> !scanSchedule.isDue(dimension, ChunkPos.getX(chunk), ChunkPos.getZ(chunk), now),
-            new SeedEvidence(dimension, signalIndex, entityIndex, spawnerIndex));
+            new SeedEvidence(dimension, signalIndex, spawnerIndex));
         if (mismatch) {
             SeedService.reportMismatch();
             warning("World seed placement does not match this server - seed structure filter turned off.");

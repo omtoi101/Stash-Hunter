@@ -173,7 +173,7 @@ class StructureLocatorTest {
     }
 
     @Test
-    void mineshaftNeverFilters() {
+    void mineshaftNeverFiltersAndIsNeverJudged() {
         long start = -1;
         RandomSpread mineshafts = spread("minecraft:mineshafts");
         search:
@@ -192,9 +192,9 @@ class StructureLocatorTest {
         see(locator, Dimension.Overworld, start, PLAINS);
         assertEquals(Optional.empty(), locator.structureAt(Dimension.Overworld,
                 new BlockPos(centerX(start) + 4, 30, centerZ(start))));
-        // It was confirmed all the same: it counts for the self-check.
+        // Its loot lies in chest minecarts, which a wrong seed would find just as often: it never counts.
         locator.judge(Dimension.Overworld, chunk -> true, (kind, min, max) -> true);
-        assertEquals(1, locator.check().judged());
+        assertEquals(0, locator.check().judged());
     }
 
     @Test
@@ -231,7 +231,8 @@ class StructureLocatorTest {
     @Test
     void judgeWaitsForTheWholeArea() {
         long start = bastionStart();
-        long missing = ChunkPos.pack(ChunkPos.getX(start) + 2, ChunkPos.getZ(start) + 2);
+        // The bastion box reaches 64 blocks from the chunk centre: four chunks out, beyond the old 5x5 area.
+        long missing = ChunkPos.pack(ChunkPos.getX(start) + 4, ChunkPos.getZ(start) - 4);
         StructureLocator locator = locator();
         see(locator, Dimension.Nether, start, NETHER_WASTES);
         assertFalse(locator.judge(Dimension.Nether, chunk -> chunk != missing, (kind, min, max) -> true));
@@ -250,7 +251,8 @@ class StructureLocatorTest {
         });
         int x = ChunkPos.getX(start) * 16;
         int z = ChunkPos.getZ(start) * 16;
-        assertEquals(List.of("BASTION " + (x - 32) + ", 20, " + (z - 32) + " " + (x + 47) + ", 120, " + (z + 47)), asked);
+        assertEquals(List.of("BASTION " + (x + 8 - 64) + ", 20, " + (z + 8 - 64) + " " + (x + 8 + 64) + ", 120, "
+                + (z + 8 + 64)), asked);
         assertEquals(1, locator.check().judged());
         assertEquals(1, locator.check().withEvidence());
         // Judged once only.

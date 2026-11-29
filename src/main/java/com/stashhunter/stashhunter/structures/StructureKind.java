@@ -18,7 +18,8 @@ import java.util.Set;
 public enum StructureKind {
     VILLAGE("village", ids("village_plains", "village_desert", "village_savanna", "village_snowy", "village_taiga"),
             overworld(), 96, 8, -24, 40, true, null, true, false),
-    MINESHAFT("mineshaft", ids("mineshaft", "mineshaft_mesa"), overworld(), 112, 8, -64, 100, false, null, false, true),
+    /** Never filters (its loot lies in chest minecarts) and is never judged: it would only dilute the self-check. */
+    MINESHAFT("mineshaft", ids("mineshaft", "mineshaft_mesa"), overworld(), 112, 8, -64, 100, false, null, false, false),
     ANCIENT_CITY("ancient city", ids("ancient_city"), overworld(), 96, 8, -64, 0, false, -27, true, true),
     TRIAL_CHAMBER("trial chamber", ids("trial_chambers"), overworld(), 64, 8, -64, 10, false, -30, true, true),
     /** Always confirmed (vanilla always generates it); its biome is never probed. */

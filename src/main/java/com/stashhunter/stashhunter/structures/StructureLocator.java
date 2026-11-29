@@ -24,15 +24,13 @@ import java.util.function.LongPredicate;
  * {@link ChunkPos#pack}.
  */
 public final class StructureLocator {
-    /** Loot evidence (container signal, spawner or chest minecart) inside an area and height range. */
+    /** Loot evidence (a container that is no dungeon chest; fortresses also a spawner) inside a box. */
     public interface EvidenceSource {
         boolean hasEvidence(StructureKind kind, BlockPos min, BlockPos max);
     }
 
     static final int MAX_SEEN_PER_DIMENSION = 65_536;
     static final int MAX_REGIONS_PER_SET = 16_384;
-    /** The self-check judges the 5×5 chunks around a start. */
-    private static final int JUDGE_RADIUS_CHUNKS = 2;
     private static final long NO_START = Long.MIN_VALUE;
 
     private final long seed;
@@ -132,7 +130,8 @@ public final class StructureLocator {
     }
 
     /**
-     * Judges every confirmed, not yet judged, not old start of a judged kind whose 5×5 chunks are all scanned.
+     * Judges every confirmed, not yet judged, not old start of a judged kind once all chunks overlapping its evidence
+     * box (the kind's radius around its centre, its height range) are scanned.
      *
      * @return true if this call made {@link PlacementCheck#mismatch()} true for the first time
      */
@@ -143,9 +142,11 @@ public final class StructureLocator {
             Seen e = entry.getValue();
             long start = entry.getKey().chunk();
             if (e.kind == null || !e.kind.judged() || e.judged || oldGeneration.test(dim, start)) continue;
-            if (!areaScanned(start, chunkScanned)) continue;
+            BlockPos min = areaMin(dim, e, start);
+            BlockPos max = areaMax(dim, e, start);
+            if (!areaScanned(min, max, chunkScanned)) continue;
             e.judged = true;
-            check.record(evidence.hasEvidence(e.kind, areaMin(dim, e, start), areaMax(dim, e, start)));
+            check.record(evidence.hasEvidence(e.kind, min, max));
         }
         if (!mismatchReported && check.mismatch()) {
             mismatchReported = true;
@@ -186,27 +187,27 @@ public final class StructureLocator {
         return dx * dx + dz * dz <= (long) radius * radius;
     }
 
-    private static boolean areaScanned(long start, LongPredicate chunkScanned) {
-        int x = ChunkPos.getX(start);
-        int z = ChunkPos.getZ(start);
-        for (int dx = -JUDGE_RADIUS_CHUNKS; dx <= JUDGE_RADIUS_CHUNKS; dx++) {
-            for (int dz = -JUDGE_RADIUS_CHUNKS; dz <= JUDGE_RADIUS_CHUNKS; dz++) {
-                if (!chunkScanned.test(ChunkPos.pack(x + dx, z + dz))) return false;
+    /** Whether every chunk overlapping the evidence box (horizontally) was scanned. */
+    private static boolean areaScanned(BlockPos min, BlockPos max, LongPredicate chunkScanned) {
+        for (int x = Math.floorDiv(min.getX(), 16); x <= Math.floorDiv(max.getX(), 16); x++) {
+            for (int z = Math.floorDiv(min.getZ(), 16); z <= Math.floorDiv(max.getZ(), 16); z++) {
+                if (!chunkScanned.test(ChunkPos.pack(x, z))) return false;
             }
         }
         return true;
     }
 
+    /** Evidence box: the kind's radius around its centre and its height range, clamped to the world height. */
     private static BlockPos areaMin(Dimension dim, Seen e, long start) {
-        return new BlockPos((ChunkPos.getX(start) - JUDGE_RADIUS_CHUNKS) * 16,
+        return new BlockPos(ChunkPos.getX(start) * 16 + e.kind.centerOffset() - e.kind.radius(),
                 Math.max(e.kind.minY(e.surfaceY), dim == Dimension.Overworld ? -64 : 0),
-                (ChunkPos.getZ(start) - JUDGE_RADIUS_CHUNKS) * 16);
+                ChunkPos.getZ(start) * 16 + e.kind.centerOffset() - e.kind.radius());
     }
 
     private static BlockPos areaMax(Dimension dim, Seen e, long start) {
-        return new BlockPos((ChunkPos.getX(start) + JUDGE_RADIUS_CHUNKS) * 16 + 15,
+        return new BlockPos(ChunkPos.getX(start) * 16 + e.kind.centerOffset() + e.kind.radius(),
                 Math.min(e.kind.maxY(e.surfaceY), dim == Dimension.Overworld ? 319 : 255),
-                (ChunkPos.getZ(start) + JUDGE_RADIUS_CHUNKS) * 16 + 15);
+                ChunkPos.getZ(start) * 16 + e.kind.centerOffset() + e.kind.radius());
     }
 
     /** Starts of the set in every region a radius of {@code s.reach} around pos can touch. */

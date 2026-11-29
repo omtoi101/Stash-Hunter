@@ -3,25 +3,21 @@ package com.stashhunter.stashhunter.structures;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.stashhunter.stashhunter.signals.EntitySignalIndex;
 import com.stashhunter.stashhunter.signals.SignalKind;
 import com.stashhunter.stashhunter.utils.StashBlockIndex;
-import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 class SeedEvidenceTest {
     private static final String DIM = "Overworld";
-    // The 5×5 chunks around start chunk (10, 10), y -64 … 0.
-    private static final BlockPos MIN = new BlockPos(8 * 16, -64, 8 * 16);
-    private static final BlockPos MAX = new BlockPos(12 * 16 + 15, 0, 12 * 16 + 15);
+    // An ancient city box: radius 96 around block (168, 168), y -64 … 0.
+    private static final BlockPos MIN = new BlockPos(72, -64, 72);
+    private static final BlockPos MAX = new BlockPos(264, 0, 264);
 
     private final StashBlockIndex<SignalKind> signals = new StashBlockIndex<>(100);
-    private final EntitySignalIndex entities = new EntitySignalIndex(100);
     private final StashBlockIndex<Boolean> spawners = new StashBlockIndex<>(100);
-    private final SeedEvidence evidence = new SeedEvidence(DIM, signals, entities, spawners);
+    private final SeedEvidence evidence = new SeedEvidence(DIM, signals, spawners);
 
     private boolean found() {
         return evidence.hasEvidence(StructureKind.ANCIENT_CITY, MIN, MAX);
@@ -29,6 +25,10 @@ class SeedEvidenceTest {
 
     private void block(BlockPos pos, SignalKind kind) {
         signals.update(DIM, pos.getX() >> 4, pos.getZ() >> 4, Map.of(pos, kind));
+    }
+
+    private void spawner(BlockPos pos) {
+        spawners.update(DIM, pos.getX() >> 4, pos.getZ() >> 4, Map.of(pos, Boolean.TRUE));
     }
 
     @Test
@@ -52,20 +52,39 @@ class SeedEvidenceTest {
     }
 
     @Test
-    void spawnerCounts() {
-        BlockPos pos = new BlockPos(MIN.getX(), -64, MAX.getZ());
-        spawners.update(DIM, pos.getX() >> 4, pos.getZ() >> 4, Map.of(pos, Boolean.TRUE));
+    void dungeonChestsNextToAPhantomStartAreNoEvidence() {
+        spawner(new BlockPos(160, -30, 160));
+        block(new BlockPos(164, -30, 164), SignalKind.CHEST);
+        block(new BlockPos(157, -30, 160), SignalKind.CHEST);
+        assertFalse(found());
+    }
+
+    @Test
+    void spawnerOutsideTheBoxStillMarksADungeonChest() {
+        spawner(new BlockPos(MAX.getX() + 3, -30, 160));
+        block(new BlockPos(MAX.getX(), -30, 160), SignalKind.CHEST);
+        assertFalse(found());
+    }
+
+    @Test
+    void containerFartherThanSixBlocksFromASpawnerCounts() {
+        spawner(new BlockPos(160, -30, 160));
+        block(new BlockPos(167, -30, 160), SignalKind.CHEST);
         assertTrue(found());
     }
 
     @Test
-    void chestMinecartCountsButOtherEntitiesDoNot() {
-        entities.update(DIM, List.of(new EntitySignalIndex.Seen(new UUID(0, 1), new BlockPos(170, -20, 170), SignalKind.BOAT)),
-            key -> false);
+    void spawnerAloneIsNoEvidence() {
+        spawner(new BlockPos(160, -30, 160));
         assertFalse(found());
-        entities.update(DIM, List.of(new EntitySignalIndex.Seen(new UUID(0, 2), new BlockPos(170, -20, 170),
-            SignalKind.CHEST_MINECART)), key -> false);
-        assertTrue(found());
+    }
+
+    @Test
+    void fortressSpawnerIsEvidence() {
+        BlockPos pos = new BlockPos(160, 70, 160);
+        spawners.update("Nether", pos.getX() >> 4, pos.getZ() >> 4, Map.of(pos, Boolean.TRUE));
+        SeedEvidence nether = new SeedEvidence("Nether", signals, spawners);
+        assertTrue(nether.hasEvidence(StructureKind.FORTRESS, new BlockPos(72, 30, 72), new BlockPos(264, 100, 264)));
     }
 
     @Test
