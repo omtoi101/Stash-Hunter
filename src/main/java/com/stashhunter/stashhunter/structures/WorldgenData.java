@@ -21,15 +21,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Structure sets and the biomes of their structures, read from the Minecraft jar's worldgen data. */
-final class WorldgenData {
+public final class WorldgenData {
     private static final Logger LOG = LoggerFactory.getLogger(WorldgenData.class);
 
-    static final List<String> SETS = List.of(
-            "minecraft:villages", "minecraft:desert_pyramids", "minecraft:igloos", "minecraft:jungle_temples",
-            "minecraft:pillager_outposts", "minecraft:ancient_cities", "minecraft:woodland_mansions",
-            "minecraft:buried_treasures", "minecraft:mineshafts", "minecraft:ruined_portals",
-            "minecraft:shipwrecks", "minecraft:nether_complexes", "minecraft:end_cities",
-            "minecraft:strongholds", "minecraft:trail_ruins", "minecraft:trial_chambers");
+    public static final List<String> SETS = List.of(
+            "minecraft:villages", "minecraft:mineshafts", "minecraft:ancient_cities", "minecraft:trial_chambers",
+            "minecraft:strongholds", "minecraft:woodland_mansions", "minecraft:pillager_outposts", "minecraft:desert_pyramids",
+            "minecraft:jungle_temples", "minecraft:shipwrecks", "minecraft:buried_treasures", "minecraft:igloos",
+            "minecraft:ocean_ruins", "minecraft:ruined_portals", "minecraft:nether_complexes", "minecraft:end_cities");
 
     private final List<StructureSet> sets;
     private final Map<String, StructureSet> byName = new HashMap<>();
@@ -41,7 +40,7 @@ final class WorldgenData {
         for (StructureSet set : sets) byName.put(set.name(), set);
     }
 
-    static Optional<WorldgenData> loadFromJar() {
+    public static Optional<WorldgenData> loadFromJar() {
         try {
             List<StructureSet> sets = new ArrayList<>();
             Map<String, Set<String>> biomes = new HashMap<>();
@@ -59,15 +58,15 @@ final class WorldgenData {
         }
     }
 
-    List<StructureSet> sets() {
+    public List<StructureSet> sets() {
         return sets;
     }
 
-    StructureSet set(String name) {
+    public StructureSet set(String name) {
         return byName.get(name);
     }
 
-    Set<String> biomesOf(String structureId) {
+    public Set<String> biomesOf(String structureId) {
         return biomes.getOrDefault(structureId, Set.of());
     }
 
