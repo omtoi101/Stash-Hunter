@@ -4,8 +4,9 @@ import com.stashhunter.stashhunter.StashHunter;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
 import com.stashhunter.stashhunter.utils.ChestIndex;
 import com.stashhunter.stashhunter.utils.ChestIndexStore;
-import com.stashhunter.stashhunter.utils.Config;
+import com.stashhunter.stashhunter.utils.ContainerReader;
 import com.stashhunter.stashhunter.utils.ElytraController;
+import com.stashhunter.stashhunter.utils.OpenTracker;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.entity.player.InteractBlockEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
@@ -19,32 +20,17 @@ import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
-import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
-import meteordevelopment.meteorclient.utils.world.BlockUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ShulkerBoxMenu;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -160,9 +146,8 @@ public class ChestIndexer extends Module {
     private final Set<BlockPos> handled = new HashSet<>(); // auto-opened (or given up) since activation
     private BlockPos autoTarget;          // the container auto-open clicked last
 
-    private BlockPos pendingPos;          // clicked container whose menu hasn't arrived yet
-    private boolean pendingAuto;
-    private int pendingSince;
+    // The clicked container whose menu hasn't arrived yet.
+    private final OpenTracker<AbstractContainerMenu> opener = new OpenTracker<>(OPEN_TIMEOUT_TICKS);
 
     private AbstractContainerMenu menu;   // open container being read
     private BlockPos menuPos;
@@ -247,7 +232,7 @@ public class ChestIndexer extends Module {
             // Opened for the player: the module reads it like a container the player opened (and
             // keeps it open), not like one of its own auto-open clicks.
             autoTarget = null;
-            click(target, true);
+            ContainerReader.click(target, true);
         }
 
         @EventHandler
@@ -321,7 +306,7 @@ public class ChestIndexer extends Module {
     public void resetSession() {
         handled.clear();
         autoTarget = null;
-        pendingPos = null;
+        opener.clear();
         menu = null;
         lastLevel = null;
         cooldown = 0;
@@ -337,9 +322,8 @@ public class ChestIndexer extends Module {
         if (mc.level == null) return;
         BlockPos pos = event.result.getBlockPos();
         if (!isIndexable(mc.level.getBlockState(pos))) return;
-        pendingPos = pos.immutable();
-        pendingAuto = pendingPos.equals(autoTarget);
-        pendingSince = ticks;
+        BlockPos clicked = pos.immutable();
+        opener.clicked(clicked, clicked.equals(autoTarget), ticks);
     }
 
     @EventHandler
@@ -359,12 +343,14 @@ public class ChestIndexer extends Module {
             if (!menuAuto) record(menu);
             menu = null;
         }
-        if (menu == null && pendingPos != null && isStorageMenu(open) && open.getStateId() != 0) {
-            menu = open;
-            menuPos = pendingPos;
-            menuAuto = pendingAuto;
-            menuAnnounced = false;
-            pendingPos = null;
+        if (menu == null) {
+            OpenTracker.Opened<AbstractContainerMenu> opened = opener.poll(ticks, open, isStorageMenu(open), open.getStateId());
+            if (opened != null) {
+                menu = opened.menu();
+                menuPos = opened.pos();
+                menuAuto = opened.auto();
+                menuAnnounced = false;
+            }
         }
         if (menu != null) {
             if (menuAuto) {
@@ -378,8 +364,7 @@ public class ChestIndexer extends Module {
             return;
         }
 
-        if (pendingPos != null && ticks - pendingSince > OPEN_TIMEOUT_TICKS) pendingPos = null;
-        if (!autoOpen.get() || pendingPos != null || --cooldown > 0 || !canAutoOpen()) return;
+        if (!autoOpen.get() || opener.pending() || --cooldown > 0 || !canAutoOpen()) return;
         BlockPos target = nextTarget();
         if (target != null) open(target);
     }
@@ -427,35 +412,17 @@ public class ChestIndexer extends Module {
         handled.add(target);
         autoTarget = target;
         // Wait for this click even if the rotation delays it by a tick.
-        pendingPos = target;
-        pendingAuto = true;
-        pendingSince = ticks;
+        opener.clicked(target, true, ticks);
         cooldown = delay.get();
-        click(target, rotate.get());
-    }
-
-    private static void click(BlockPos target, boolean lookAt) {
-        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(target), BlockUtils.getDirection(target), target, false);
-        Runnable click = () -> BlockUtils.interact(hit, InteractionHand.MAIN_HAND, true);
-        if (lookAt) Rotations.rotate(Rotations.getYaw(target), Rotations.getPitch(target), click);
-        else click.run();
+        ContainerReader.click(target, rotate.get());
     }
 
     private void record(AbstractContainerMenu container) {
         BlockState state = mc.level.getBlockState(menuPos);
         if (!isIndexable(state)) return; // broken in the meantime
 
-        List<ChestIndex.Stack> stacks = new ArrayList<>();
-        int slots = 0;
-        for (Slot slot : container.slots) {
-            if (slot.container == mc.player.getInventory()) continue;
-            slots++;
-            if (slot.hasItem()) stacks.add(toStack(slot.getItem()));
-        }
-        BlockPos pair = otherHalf(menuPos, state, slots);
-        ChestIndex.Entry entry = ChestIndex.entry(dimension(), toPos(menuPos), pair != null ? toPos(pair) : null,
-            BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), slots, Instant.now(), stacks);
-        if (pair != null) handled.add(pair);
+        ChestIndex.Entry entry = ContainerReader.read(container, menuPos, state, dimension());
+        if (entry.pair() != null) handled.add(new BlockPos(entry.pair().x(), entry.pair().y(), entry.pair().z()));
 
         ChestIndex known = index();
         if (!entry.sameContents(known.get(entry.dimension(), entry.pos()))) known.put(entry);
@@ -468,32 +435,12 @@ public class ChestIndexer extends Module {
         }
     }
 
-    private static ChestIndex.Stack toStack(ItemStack stack) {
-        ItemContainerContents contents = stack.get(DataComponents.CONTAINER);
-        List<ChestIndex.Stack> inner = contents == null ? null
-            : contents.nonEmptyItemCopyStream().map(s -> new ChestIndex.Stack(itemId(s), s.getCount(), null, null)).toList();
-        Component name = stack.getCustomName();
-        return new ChestIndex.Stack(itemId(stack), stack.getCount(), name != null ? name.getString() : null, inner);
-    }
-
-    private static String itemId(ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-    }
-
-    // Both halves of a double chest share one 54-slot menu.
-    private static BlockPos otherHalf(BlockPos pos, BlockState state, int slots) {
-        if (slots <= 27 || !(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
-        return pos.relative(ChestBlock.getConnectedDirection(state));
-    }
-
     private static boolean isStorageMenu(AbstractContainerMenu menu) {
-        return menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu;
+        return ContainerReader.isStorageMenu(menu);
     }
-
-    private static final Set<Block> INDEXABLE = Set.copyOf(Config.storageBlocks);
 
     private static boolean isIndexable(BlockState state) {
-        return INDEXABLE.contains(state.getBlock());
+        return ContainerReader.isIndexable(state);
     }
 
     private String dimension() {
