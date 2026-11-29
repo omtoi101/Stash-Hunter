@@ -128,9 +128,11 @@ public final class SeedService {
         locator = null;
     }
 
+    // Servers without server data all share the key "unknown", so a seed stored there would reach other servers:
+    // for the seed store they count as no server (no seed, .sh seed refuses, SeedCracker and migration ignored).
     private static String server() {
         if (server == null && Minecraft.getInstance().level != null) server = ServerKey.current();
-        return server;
+        return ServerKey.UNKNOWN.equals(server) ? null : server;
     }
 
     private static OptionalLong singleplayerSeed() {
