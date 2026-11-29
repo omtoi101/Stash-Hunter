@@ -15,6 +15,7 @@ import com.stashhunter.stashhunter.modules.AltitudeLossDetector;
 import com.stashhunter.stashhunter.modules.NewerNewChunks;
 import com.stashhunter.stashhunter.modules.StackedMinecartDetector;
 import com.stashhunter.stashhunter.modules.StashHunterModule;
+import com.stashhunter.stashhunter.modules.StorageLooter;
 import com.stashhunter.stashhunter.modules.StuckDetector;
 import com.stashhunter.stashhunter.modules.AutoElytraRepair;
 import com.stashhunter.stashhunter.modules.SlimeChunkOverlay;
@@ -80,6 +81,7 @@ public class StashHunter extends MeteorAddon {
         Modules.get().add(new AutoLogout());
         Modules.get().add(new StackedMinecartDetector());
         Modules.get().add(new ChestIndexer());
+        Modules.get().add(new StorageLooter());
         Modules.get().add(new CaveDisturbanceDetector());
         Modules.get().add(new DroppedItemEsp());
         Modules.get().add(new MobGearEsp());

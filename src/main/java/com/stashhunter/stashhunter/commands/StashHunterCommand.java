@@ -2,6 +2,7 @@ package com.stashhunter.stashhunter.commands;
 
 import com.stashhunter.stashhunter.modules.StashHunterModule;
 import com.stashhunter.stashhunter.modules.AutoElytraRepair;
+import com.stashhunter.stashhunter.modules.StorageLooter;
 import com.stashhunter.stashhunter.structures.ResolvedSeed;
 import com.stashhunter.stashhunter.structures.SeedService;
 import com.stashhunter.stashhunter.utils.Config;
@@ -323,6 +324,21 @@ public class StashHunterCommand extends Command {
             )
         );
 
+        // Loot the nearest found stash with storage-looter, or resume a paused run
+        builder.then(literal("loot")
+            .executes(context -> {
+                StorageLooter looter = Modules.get().get(StorageLooter.class);
+                if (looter == null) {
+                    error("Storage looter module not found.");
+                } else if (!looter.isActive()) {
+                    looter.toggle(); // onActivate starts or resumes
+                } else {
+                    looter.startOrResume();
+                }
+                return SINGLE_SUCCESS;
+            })
+        );
+
         // Help command
         builder.then(literal("help")
             .executes(context -> {
@@ -339,6 +355,7 @@ public class StashHunterCommand extends Command {
                 info("§7.stashhunter altitude [y] §f- Show or set the flight altitude (100-400, applies to the current flight)");
                 info("§7.stashhunter diag §f- Show scan diagnostics: chunks, signals, rejected candidates, hints and stashes");
                 info("§7.stashhunter seed [<seed>|show|clear] §f- Show, set or clear this server's world seed (structure filter, slime-chunks)");
+                info("§7.stashhunter loot §f- Loot the nearest found stash into shulker boxes and your ender chest, or resume a paused run");
                 info("§7.stashhunter repair §f- Show elytra repair status");
                 info("§7.stashhunter repair toggle §f- Toggle auto elytra repair");
                 info("§7.stashhunter help §f- Show this help message");

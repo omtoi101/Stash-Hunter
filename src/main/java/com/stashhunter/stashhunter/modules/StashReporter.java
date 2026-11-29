@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -123,6 +124,21 @@ final class StashReporter {
         List<FoundStash> result = new ArrayList<>();
         for (int i : StashGrowth.overlapping(known, positions)) result.add(found.get(i));
         return result;
+    }
+
+    /** Positions of the nearest report in {@code dimension} whose center is within maxDistance of pos. */
+    Optional<Set<BlockPos>> nearest(Dimension dimension, BlockPos pos, int maxDistance) {
+        FoundStash best = null;
+        double bestSq = (double) maxDistance * maxDistance;
+        for (FoundStash stash : found) {
+            if (stash.dimension() != dimension) continue;
+            double d = stash.position().distSqr(pos);
+            if (d <= bestSq) {
+                best = stash;
+                bestSq = d;
+            }
+        }
+        return best == null ? Optional.empty() : Optional.of(best.blocks());
     }
 
     /** Highest tier among {@code earlier} and the hint/stash waypoints within {@code radius} of pos. */

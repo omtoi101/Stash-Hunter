@@ -84,6 +84,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -718,6 +719,14 @@ public class StashHunterModule extends Module {
     /** Chat lines for .stashhunter diag: the running period and the session total. */
     public List<String> diagnosticsLines() {
         return diagnostics.current();
+    }
+
+    /**
+     * Positions of the nearest hint or stash reported this session in {@code dim} whose center is at
+     * most {@code maxDistance} blocks from {@code pos}; empty if there is none. Client thread only.
+     */
+    public Optional<Set<BlockPos>> nearestFoundStash(Dimension dim, BlockPos pos, int maxDistance) {
+        return reporter.nearest(dim, pos, maxDistance);
     }
 
     // Looked up lazily: this module is registered before AutoElytraRepair, so it isn't available at construction time.

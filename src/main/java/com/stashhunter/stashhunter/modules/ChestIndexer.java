@@ -372,9 +372,10 @@ public class ChestIndexer extends Module {
     private boolean canAutoOpen() {
         // Screens (chat, inventory), sneaking (opens nothing while holding an item) and flights
         // (a screen would release the movement keys) all get in the way.
-        // A walk to a search result gets to open its container first.
+        // A walk to a search result gets to open its container first; a running storage-looter opens its own.
         return mc.gui.screen() == null && mc.player.isAlive() && !mc.player.isShiftKeyDown() && !mc.player.isFallFlying()
-            && mc.player.containerMenu == mc.player.inventoryMenu && !ElytraController.isActive() && walkTarget == null;
+            && mc.player.containerMenu == mc.player.inventoryMenu && !ElytraController.isActive() && walkTarget == null
+            && !StorageLooter.isRunning();
     }
 
     private BlockPos nextTarget() {
