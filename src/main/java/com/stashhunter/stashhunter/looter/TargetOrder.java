@@ -27,6 +27,7 @@ public final class TargetOrder {
             if (handled.contains(t.pos()) || (t.pair() != null && handled.contains(t.pair()))) continue;
             if (seen.contains(t.pos()) || (t.pair() != null && seen.contains(t.pair()))) continue;
             seen.add(t.pos());
+            if (t.pair() != null) seen.add(t.pair());
             out.add(t);
         }
         return out;

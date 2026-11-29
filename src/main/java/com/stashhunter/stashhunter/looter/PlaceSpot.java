@@ -25,6 +25,7 @@ public final class PlaceSpot {
                     double d = dx * dx + dy * dy + dz * dz;
                     if (d > maxSq || d >= bestDist) continue; // strict: first in x,y,z order wins ties
                     if (!grid.air(x, y, z) || !grid.air(x, y + 1, z) || !grid.solid(x, y - 1, z)) continue;
+                    // liquid at the spot, above it, or below it (the floor) is rejected
                     if (grid.liquid(x, y, z) || grid.liquid(x, y + 1, z) || grid.liquid(x, y - 1, z)) continue;
                     BlockPos p = new BlockPos(x, y, z);
                     if (blocked.contains(p)) continue;

@@ -16,7 +16,7 @@ class PlaceSpotTest {
         public boolean liquid(int x, int y, int z) { return liquid.contains(new BlockPos(x, y, z)); }
         public boolean air(int x, int y, int z) {
             BlockPos p = new BlockPos(x, y, z);
-            return !solid(x, y, z) && !liquid.contains(p) && !notAir.contains(p);
+            return !solid(x, y, z) && !notAir.contains(p); // liquid is independent, so the liquid rule is tested on its own
         }
     }
 
@@ -33,18 +33,25 @@ class PlaceSpotTest {
     }
 
     @Test void spotNeverInLiquidOrPlayer() {
-        TestGrid g = new TestGrid(0);
-        // block every neighbour except one liquid-adjacent candidate
-        g.liquid.add(new BlockPos(1, 1, 0));
-        BlockPos p = PlaceSpot.find(g, FEET, 1, PLAYER).orElseThrow();
-        assertFalse(PLAYER.contains(p));
-        assertNotEquals(new BlockPos(1, 1, 0), p);
-        g.liquid.add(new BlockPos(1, 2, 0));          // liquid above also disqualifies
-        assertNotEquals(new BlockPos(1, 1, 0), PlaceSpot.find(g, FEET, 1, PLAYER).orElseThrow());
-        // below is liquid-not-solid: no floor
-        TestGrid water = new TestGrid(-50);
-        water.liquid.add(new BlockPos(1, 0, 0));
-        assertTrue(PlaceSpot.find(water, FEET, 1, PLAYER).isEmpty());
+        Set<BlockPos> target = Set.of(new BlockPos(1, 1, 0));
+        Set<BlockPos> others = new HashSet<>();                  // block every candidate except the target
+        for (int x = -1; x <= 1; x++) for (int y = 0; y <= 2; y++) for (int z = -1; z <= 1; z++) others.add(new BlockPos(x, y, z));
+        others.removeAll(target);
+        others.addAll(PLAYER);
+        assertEquals(Optional.of(new BlockPos(1, 1, 0)), PlaceSpot.find(new TestGrid(0), FEET, 1, others));
+        for (int dy : new int[] {0, 1, -1}) {                    // liquid at spot, above and below separately
+            TestGrid g = new TestGrid(0);
+            g.liquid.add(new BlockPos(1, 1 + dy, 0));
+            assertTrue(PlaceSpot.find(g, FEET, 1, others).isEmpty(), "liquid dy=" + dy);
+        }
+        assertFalse(PlaceSpot.find(new TestGrid(0), FEET, 1, PLAYER).map(PLAYER::contains).orElse(false));
+    }
+
+    @Test void reachBoundaryIsInclusive() {
+        TestGrid g = new TestGrid(-50);
+        g.solid.add(new BlockPos(3, 0, 0));                     // spot (3,1,0) at exactly reach 3
+        assertEquals(Optional.of(new BlockPos(3, 1, 0)), PlaceSpot.find(g, FEET, 3, PLAYER));
+        assertTrue(PlaceSpot.find(g, FEET, 2, PLAYER).isEmpty());
     }
 
     @Test void nearestSpotWins() {

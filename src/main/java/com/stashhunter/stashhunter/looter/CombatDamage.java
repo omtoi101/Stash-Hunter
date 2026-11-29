@@ -11,6 +11,6 @@ public final class CombatDamage {
         "minecraft:in_fire", "minecraft:lava", "minecraft:cactus", "minecraft:freeze");
 
     public static boolean pauses(String damageTypeId, boolean hasCausingEntity) {
-        return hasCausingEntity && !NEVER.contains(damageTypeId);
+        return damageTypeId != null && hasCausingEntity && !NEVER.contains(damageTypeId);
     }
 }

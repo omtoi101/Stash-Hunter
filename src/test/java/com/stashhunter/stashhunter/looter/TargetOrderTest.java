@@ -34,4 +34,11 @@ class TargetOrderTest {
         assertEquals(1, out.size());
         assertEquals(left, out.get(0).pos());
     }
+
+    @Test void oneSidedPairIsNotOpenedTwice() {
+        BlockPos left = new BlockPos(1, 0, 0), right = new BlockPos(2, 0, 0);
+        List<LootTarget> out = TargetOrder.order(BlockPos.ZERO,
+            List.of(new LootTarget(left, right, false), new LootTarget(right, null, false)), Set.of());
+        assertEquals(1, out.size());
+    }
 }

@@ -12,5 +12,6 @@ class CombatDamageTest {
         for (String t : new String[] {"starve", "drown", "in_wall", "on_fire", "in_fire", "cactus", "freeze"})
             assertFalse(CombatDamage.pauses("minecraft:" + t, true), t);
     }
-    @Test void entityLessDamagePauses_noEntityNoPause() { assertFalse(CombatDamage.pauses("minecraft:player_attack", false)); }
+    @Test void nullTypeDoesNotPause() { assertFalse(CombatDamage.pauses(null, true)); }
+    @Test void damageWithoutEntityDoesNotPause() { assertFalse(CombatDamage.pauses("minecraft:player_attack", false)); }
 }
