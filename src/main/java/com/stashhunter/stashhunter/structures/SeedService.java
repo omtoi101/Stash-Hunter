@@ -116,7 +116,10 @@ public final class SeedService {
         String key = server();
         if (store == null || key == null) return;
         store.setSeedCracker(key, seed);
-        ChatUtils.infoPrefix(PREFIX, "World seed received from SeedCracker X");
+        boolean manualWins = resolved().map(r -> r.source() == SeedSource.MANUAL).orElse(false);
+        ChatUtils.infoPrefix(PREFIX, manualWins
+            ? "World seed received from SeedCracker X (manual seed still applies)"
+            : "World seed received from SeedCracker X");
         locator();
     }
 

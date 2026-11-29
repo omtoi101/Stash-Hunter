@@ -2,7 +2,7 @@
 
 ## Stand (2026-11-29)
 
-- Branch `port/26.3`: Port auf **MC 26.3** erledigt (Version `26.3.0-dev`, Build grün, 292 Tests in 50 Suites).
+- Branch `port/26.3`: Port auf **MC 26.3** erledigt (Version `26.3.0-dev`, Build grün, 376 Tests in 58 Suites).
   Release 26.3.0 kommt in Etappen, Designs und Pläne unter `docs/superpowers/`. In-game-Test auf
   26.3 offen.
 - **Erkennung per Signal-Score** (59 Base Finder, 56 Portal-Finder, 62 ESP-Suite) ist fertig und
@@ -13,6 +13,8 @@
 - **Struktur-Locator mit Welt-Seed (44, 45)** ist implementiert und dokumentiert (README, CHANGELOG),
   Build grün: `structures/` (Platzierung aus dem Seed, `SeedService`/`SeedStore`, Filter nur für
   CONTAINER, Lockerung, Selbstprüfung), `.sh seed`, SeedCracker X optional (`compileOnly` über JitPack).
+  Final-Review-Fixes: Terrain-Regel (y ≥ 60) für Mansion/End City, Schlüssel „unknown“ ohne Seed,
+  Selbstprüfung ohne Dungeon-Kisten und Mineshafts, `VanillaPlacementDifferentialTest` gegen die 26.3-Klassen.
   Offen: Platzierungstests gegen echte `/locate`-Daten (Seed 20261128, Datapack unter
   `src/test/resources/structure-locator/datapack/fixtures`), sobald die `latest.log` des Nutzers da ist;
   außerdem die Checkliste „Struktur-Locator“ in Abschnitt 1 in-game.

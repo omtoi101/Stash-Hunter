@@ -191,7 +191,7 @@ public class StashHunterModule extends Module {
 
     private final Setting<Boolean> relaxWithSeed = sgGeneral.add(new BoolSetting.Builder()
         .name("relax-with-seed")
-        .description("With a world seed, allows bigger and sparser container groups, unless an unconfirmed structure is nearby. Not in classic sensitivity.")
+        .description("With a world seed, allows bigger and sparser container groups, unless an unconfirmed structure is nearby. Needs use-seed-structures. Not in classic sensitivity.")
         .defaultValue(true)
         .visible(filterNaturalStructures::get)
         .build()
@@ -1100,6 +1100,11 @@ public class StashHunterModule extends Module {
         // Nothing new around here, so clustering would reach the same result as last time.
         if (scannedAny) findStashes(dim, px, pz, radius);
         for (BlockPos center : lateCenters) findStashes(dim, center.getX(), center.getZ(), 32);
+        // Once per scan pass, not per findStashes call: judging walks every seen start of the dimension.
+        if ((scannedAny || !lateCenters.isEmpty()) && !classic && useSeedStructures.get()) {
+            StructureLocator locator = SeedService.locator();
+            if (locator != null) checkSeedPlacement(dim, locator);
+        }
     }
 
     // Unchanged since its last scan: the index still holds its result. Returns whether it was scanned.
@@ -1174,7 +1179,6 @@ public class StashHunterModule extends Module {
         }
         StructureLocator locator = useSeedStructures.get() ? SeedService.locator() : null;
         findStashes(dim, x, z, range, sens, locator);
-        if (locator != null) checkSeedPlacement(dim, locator);
     }
 
     private void findStashes(Dimension dim, int x, int z, int range, Sensitivity sens, StructureLocator locator) {
