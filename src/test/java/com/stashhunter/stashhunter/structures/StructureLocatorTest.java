@@ -197,10 +197,14 @@ class StructureLocatorTest {
 
     @Test
     void seenStartsAreKeptPerDimension() {
-        long start = villageStart();
+        // Ruined portals exist in both dimensions, so the Nether lookup really consults the start memory.
+        long start = starts("minecraft:ruined_portals", PLAINS, id -> true, 1).get(0);
         StructureLocator locator = locator();
         see(locator, Dimension.Overworld, start, PLAINS);
-        assertEquals(Optional.empty(), locator.structureAt(Dimension.Nether, chestNear(start)));
+        BlockPos chest = new BlockPos(centerX(start) + 10, 64, centerZ(start));
+        assertEquals(Optional.empty(), locator.structureAt(Dimension.Nether, chest));
+        assertEquals(Optional.of(new StructureHit(StructureKind.RUINED_PORTAL, start)),
+                locator.structureAt(Dimension.Overworld, chest));
     }
 
     @Test
