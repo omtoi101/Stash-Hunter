@@ -98,7 +98,12 @@ public final class SignalClusterer {
             if (s.kind().category() == SignalCategory.CONTAINER && !kept.contains(s.pos())) continue;
             remaining.add(s);
         }
-        if (remaining.isEmpty()) return null;
+        if (remaining.isEmpty()) {
+            // Nothing left to judge, but keep what was filtered so the diagnostics can name the reason.
+            if (filtered.isEmpty()) return null;
+            return new Candidate(StashClustering.center(cluster).orElseThrow(), List.of(), List.of(), false,
+                    filtered, seedStructures);
+        }
 
         List<BlockPos> remainingPositions = remaining.stream().map(Signal::pos).distinct().toList();
         BlockPos center = StashClustering.center(remainingPositions).orElseThrow();

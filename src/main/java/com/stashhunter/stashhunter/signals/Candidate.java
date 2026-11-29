@@ -8,7 +8,8 @@ import java.util.Map;
 /**
  * One cluster after structure filtering.
  *
- * @param signals          all remaining signals; removed containers are not included
+ * @param signals          all remaining signals; removed containers are not included; empty when every
+ *                         container was filtered (the candidate then only carries the diagnosis)
  * @param keptContainers   CONTAINER-category positions that survived the filter (never STRONG kinds)
  * @param containerShapeOk hasStashShape on keptContainers plus STRONG positions
  * @param filtered         removed containers per reason

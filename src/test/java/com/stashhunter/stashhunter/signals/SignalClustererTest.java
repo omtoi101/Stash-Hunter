@@ -72,8 +72,8 @@ class SignalClustererTest {
     void containersInSeedStructureAreFiltered() {
         List<Signal> signals = new ArrayList<>();
         for (int x = 10; x <= 15; x++) signals.add(sig(x, 64, 0, SignalKind.CHEST));
-        signals.add(sig(12, 64, 1, SignalKind.BED)); // keeps the candidate alive
         Candidate c = run(signals, Set.of(), new SeedFilter(true)).get(0);
+        assertTrue(c.signals().isEmpty());
         assertTrue(c.keptContainers().isEmpty());
         assertEquals(6, c.filtered().get(Rejection.STRUCTURE_SEED));
         assertEquals(java.util.Map.of("village", 6), c.seedStructures());
@@ -180,8 +180,25 @@ class SignalClustererTest {
     }
 
     @Test
-    void clusterWithOnlyRejectedContainersIsDropped() {
+    void clusterWithOnlyRejectedContainersStaysAsEmptyCandidate() {
         List<Signal> signals = List.of(sig(0, 64, 0, SignalKind.CHEST), sig(1, 64, 0, SignalKind.CHEST));
-        assertTrue(run(signals, Set.of(), new TestFilter(true, cs -> false, false)).isEmpty());
+        List<Candidate> result = run(signals, Set.of(), new TestFilter(true, cs -> false, false));
+        assertEquals(1, result.size());
+        Candidate c = result.get(0);
+        assertTrue(c.signals().isEmpty());
+        assertTrue(c.keptContainers().isEmpty());
+        assertFalse(c.containerShapeOk());
+        assertEquals(2, c.filtered().get(Rejection.STRUCTURE_SHAPE));
+        assertEquals(new BlockPos(0, 64, 0), c.center());
+    }
+
+    @Test
+    void filteredOnlyDungeonClusterIsStillACandidate() {
+        BlockPos spawner = new BlockPos(0, 64, 0);
+        List<Signal> signals = List.of(sig(2, 63, 0, SignalKind.CHEST), sig(-2, 65, 0, SignalKind.CHEST));
+        List<Candidate> result = run(signals, Set.of(spawner), new TestFilter(true, cs -> true, false));
+        assertEquals(1, result.size());
+        assertTrue(result.get(0).signals().isEmpty());
+        assertEquals(2, result.get(0).filtered().get(Rejection.STRUCTURE_DUNGEON));
     }
 }

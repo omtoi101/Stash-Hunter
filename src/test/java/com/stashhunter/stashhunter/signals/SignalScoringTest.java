@@ -108,6 +108,15 @@ class SignalScoringTest {
     }
 
     @Test
+    void noSignalsScoreZeroAndNothing() {
+        for (Sensitivity s : Sensitivity.values()) {
+            Verdict v = SignalScoring.evaluate(List.of(), List.of(), false, s, 10);
+            assertEquals(Tier.NONE, v.tier());
+            assertEquals(0, v.score());
+        }
+    }
+
+    @Test
     void loneSignIsNothing() {
         assertEquals(Tier.NONE, eval(repeat(SignalKind.WRITTEN_SIGN, 1, 0), Sensitivity.NORMAL, 10, false).tier());
     }
