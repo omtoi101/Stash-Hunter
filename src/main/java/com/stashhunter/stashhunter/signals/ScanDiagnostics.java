@@ -2,6 +2,7 @@ package com.stashhunter.stashhunter.signals;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,6 +33,7 @@ public final class ScanDiagnostics {
         int viewDistance;
         final int[] signals = new int[SignalCategory.values().length];
         final Map<Rejection, Integer> rejections = new EnumMap<>(Rejection.class);
+        final Map<String, Integer> seedStructures = new LinkedHashMap<>();
         int hints;
         int stashes;
 
@@ -41,6 +43,7 @@ public final class ScanDiagnostics {
             if (o.viewDistance > 0) viewDistance = o.viewDistance;
             for (int i = 0; i < signals.length; i++) signals[i] += o.signals[i];
             o.rejections.forEach((r, n) -> rejections.merge(r, n, Integer::sum));
+            o.seedStructures.forEach((l, n) -> seedStructures.merge(l, n, Integer::sum));
             hints += o.hints;
             stashes += o.stashes;
         }
@@ -59,7 +62,19 @@ public final class ScanDiagnostics {
             out.add(cats.toString());
             for (Rejection r : Rejection.values()) {
                 Integer n = rejections.get(r);
-                if (n != null && n > 0) out.add(REASON_TEXT[r.ordinal()] + ": " + n);
+                if (n == null || n <= 0) continue;
+                StringBuilder line = new StringBuilder(REASON_TEXT[r.ordinal()]).append(": ").append(n);
+                if (r == Rejection.STRUCTURE_SEED && !seedStructures.isEmpty()) {
+                    line.append(" (");
+                    boolean first = true;
+                    for (Map.Entry<String, Integer> e : seedStructures.entrySet()) {
+                        if (!first) line.append(", ");
+                        first = false;
+                        line.append(e.getKey()).append(' ').append(e.getValue());
+                    }
+                    line.append(')');
+                }
+                out.add(line.toString());
             }
             out.add("Hints: " + hints + ", stashes: " + stashes);
             return out;
@@ -93,6 +108,12 @@ public final class ScanDiagnostics {
 
     public void rejected(Rejection r) {
         period.rejections.merge(r, 1, Integer::sum);
+    }
+
+    /** A container removed by the seed filter: counts as structure (seed) and per structure label. */
+    public void rejectedBySeed(String label) {
+        rejected(Rejection.STRUCTURE_SEED);
+        period.seedStructures.merge(label, 1, Integer::sum);
     }
 
     public void reported(Tier t) {

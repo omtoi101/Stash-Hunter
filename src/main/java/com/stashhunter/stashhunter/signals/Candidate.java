@@ -12,7 +12,8 @@ import java.util.Map;
  * @param keptContainers   CONTAINER-category positions that survived the filter (never STRONG kinds)
  * @param containerShapeOk hasStashShape on keptContainers plus STRONG positions
  * @param filtered         removed containers per reason
+ * @param seedStructures   containers removed by the seed filter, per structure label
  */
 public record Candidate(BlockPos center, List<Signal> signals, List<BlockPos> keptContainers,
-                        boolean containerShapeOk, Map<Rejection, Integer> filtered) {
+                        boolean containerShapeOk, Map<Rejection, Integer> filtered, Map<String, Integer> seedStructures) {
 }

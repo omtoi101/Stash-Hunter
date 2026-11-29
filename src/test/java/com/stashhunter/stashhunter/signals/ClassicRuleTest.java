@@ -1,5 +1,6 @@
 package com.stashhunter.stashhunter.signals;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -119,5 +120,16 @@ class ClassicRuleTest {
         assertEquals(Rejection.ALREADY_REPORTED, known.reason());
         assertEquals(ClassicRule.Action.UPDATE,
             ClassicRule.decide(c, part, found, false, false, () -> Tier.HINT, DEFAULTS, p -> false).action());
+    }
+
+    @Test
+    void relaxedShapeAcceptsBiggerSparserClusters() {
+        // 10 blocks in a box of 3 x maxVolume: too big normally, fine relaxed (limit x4, density /4).
+        List<BlockPos> cluster = new ArrayList<>();
+        for (int i = 0; i < 9; i++) cluster.add(new BlockPos(i, 64, 0));
+        cluster.add(new BlockPos(24, 64, 24)); // box 25 x 1 x 25 = 625
+        ClassicRule.Settings tight = new ClassicRule.Settings(10, 30, 32, true, false, 625 / 3, 0.002);
+        assertFalse(ClassicRule.hasStashShape(cluster, tight));
+        assertTrue(ClassicRule.hasStashShape(cluster, tight, true));
     }
 }

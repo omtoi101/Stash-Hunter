@@ -45,6 +45,66 @@ class SignalClustererTest {
         return c.signals().stream().anyMatch(s -> s.kind() == kind);
     }
 
+    /** Seed structure "village" for every container with x < 100. */
+    private record SeedFilter(boolean on) implements ContainerFilter {
+        @Override
+        public boolean filterNaturalStructures() {
+            return on;
+        }
+
+        @Override
+        public boolean hasStashShape(List<BlockPos> containers) {
+            return true;
+        }
+
+        @Override
+        public boolean nearStructureSpawner(BlockPos center) {
+            return false;
+        }
+
+        @Override
+        public String seedStructureAt(BlockPos container) {
+            return container.getX() < 100 ? "village" : null;
+        }
+    }
+
+    @Test
+    void containersInSeedStructureAreFiltered() {
+        List<Signal> signals = new ArrayList<>();
+        for (int x = 10; x <= 15; x++) signals.add(sig(x, 64, 0, SignalKind.CHEST));
+        signals.add(sig(12, 64, 1, SignalKind.BED)); // keeps the candidate alive
+        Candidate c = run(signals, Set.of(), new SeedFilter(true)).get(0);
+        assertTrue(c.keptContainers().isEmpty());
+        assertEquals(6, c.filtered().get(Rejection.STRUCTURE_SEED));
+        assertEquals(java.util.Map.of("village", 6), c.seedStructures());
+    }
+
+    @Test
+    void shulkerInSeedStructureStays() {
+        List<Signal> signals = List.of(sig(10, 64, 0, SignalKind.SHULKER_BOX));
+        Candidate c = run(signals, Set.of(), new SeedFilter(true)).get(0);
+        assertTrue(has(c, SignalKind.SHULKER_BOX));
+        assertTrue(c.seedStructures().isEmpty());
+    }
+
+    @Test
+    void containersOutsideStayAndKeepTheirChecks() {
+        List<Signal> signals = new ArrayList<>();
+        for (int x = 500; x < 506; x++) signals.add(sig(x, 64, 0, SignalKind.CHEST));
+        Candidate c = run(signals, Set.of(), new SeedFilter(true)).get(0);
+        assertEquals(6, c.keptContainers().size());
+        assertTrue(c.seedStructures().isEmpty());
+    }
+
+    @Test
+    void seedFilterNeedsTheStructureFilter() {
+        List<Signal> signals = new ArrayList<>();
+        for (int x = 10; x <= 15; x++) signals.add(sig(x, 64, 0, SignalKind.CHEST));
+        Candidate c = run(signals, Set.of(), new SeedFilter(false)).get(0);
+        assertEquals(6, c.keptContainers().size());
+        assertTrue(c.seedStructures().isEmpty());
+    }
+
     @Test
     void bedBetweenTwoChestGroupsDoesNotRescueSparseChests() {
         List<Signal> signals = new ArrayList<>(List.of(

@@ -80,4 +80,15 @@ class ScanDiagnosticsTest {
         var lines = d.endPeriod();
         assertTrue(lines.stream().anyMatch(l -> l.contains("strong 3") && l.contains("trace 2")), lines.toString());
     }
+
+    @Test
+    void seedRejectionsNameTheStructure() {
+        ScanDiagnostics d = new ScanDiagnostics();
+        d.startPeriod("p1");
+        d.rejectedBySeed("village");
+        d.rejectedBySeed("village");
+        d.rejectedBySeed("ancient city");
+        var lines = d.endPeriod();
+        assertTrue(lines.contains("structure (seed): 3 (village 2, ancient city 1)"), lines.toString());
+    }
 }

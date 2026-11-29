@@ -34,9 +34,16 @@ public final class DiagnosticsLog {
     }
 
     /** Appends one line for a candidate. IO errors are logged and never thrown. */
-    public synchronized void candidate(String dimension, BlockPos center, List<Signal> signals, Rejection reason) {
+    public void candidate(String dimension, BlockPos center, List<Signal> signals, Rejection reason) {
+        candidate(dimension, center, signals, reason, null);
+    }
+
+    /** Like above; a detail (the seed structure label) is appended to the reason as REASON:detail. */
+    public synchronized void candidate(String dimension, BlockPos center, List<Signal> signals, Rejection reason,
+                                       String detail) {
+        String reasonText = detail == null ? String.valueOf(reason) : reason + ":" + detail.replace(' ', '_');
         String line = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS) + " " + dimension + " "
-                + center.getX() + " " + center.getY() + " " + center.getZ() + " " + reason + " "
+                + center.getX() + " " + center.getY() + " " + center.getZ() + " " + reasonText + " "
                 + describe(signals) + System.lineSeparator();
         try {
             rotateIfNeeded(line.getBytes(StandardCharsets.UTF_8).length);

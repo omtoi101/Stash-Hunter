@@ -11,4 +11,9 @@ public interface ContainerFilter {
     boolean hasStashShape(List<BlockPos> containers);
 
     boolean nearStructureSpawner(BlockPos center);
+
+    /** Label of the world-seed structure that contains this container, or null. */
+    default String seedStructureAt(BlockPos container) {
+        return null;
+    }
 }

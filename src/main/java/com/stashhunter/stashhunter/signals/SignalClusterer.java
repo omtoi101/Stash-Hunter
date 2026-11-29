@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,21 +54,35 @@ public final class SignalClusterer {
         }
 
         Map<Rejection, Integer> filtered = new EnumMap<>(Rejection.class);
+        Map<String, Integer> seedStructures = new LinkedHashMap<>();
         Set<BlockPos> kept = new LinkedHashSet<>(containers);
 
         if (filter.filterNaturalStructures() && !containers.isEmpty()) {
-            if (isDungeon(cluster, containers, spawners, chests)) {
+            // Seed-confirmed structures first: what is left is judged by the other checks.
+            Set<BlockPos> inSeed = new HashSet<>();
+            for (BlockPos pos : containers) {
+                String label = filter.seedStructureAt(pos);
+                if (label != null) {
+                    inSeed.add(pos);
+                    seedStructures.merge(label, 1, Integer::sum);
+                }
+            }
+            reject(kept, inSeed, Rejection.STRUCTURE_SEED, filtered);
+            Set<BlockPos> rest = new LinkedHashSet<>(kept);
+            if (rest.isEmpty()) {
+                // nothing left to check
+            } else if (isDungeon(cluster, rest, spawners, chests)) {
                 reject(kept, new HashSet<>(kept), Rejection.STRUCTURE_DUNGEON, filtered);
             } else {
                 Set<BlockPos> inParts = new HashSet<>();
-                if (containers.size() >= minContainers) {
-                    for (List<BlockPos> part : StashClustering.tighten(new ArrayList<>(containers), linkDistance,
+                if (rest.size() >= minContainers) {
+                    for (List<BlockPos> part : StashClustering.tighten(new ArrayList<>(rest), linkDistance,
                             maxRadius, minContainers, filter::hasStashShape)) {
                         inParts.addAll(part);
                     }
-                } else if (filter.hasStashShape(new ArrayList<>(containers))) {
+                } else if (filter.hasStashShape(new ArrayList<>(rest))) {
                     // Too few for tighten (it would drop everything): judge the group as it is.
-                    inParts.addAll(containers);
+                    inParts.addAll(rest);
                 }
                 Set<BlockPos> outside = new HashSet<>(kept);
                 outside.removeAll(inParts);
@@ -92,7 +107,7 @@ public final class SignalClusterer {
         Set<BlockPos> shapeSet = new LinkedHashSet<>(kept);
         shapeSet.addAll(strong);
         boolean shapeOk = !shapeSet.isEmpty() && filter.hasStashShape(new ArrayList<>(shapeSet));
-        return new Candidate(center, remaining, new ArrayList<>(kept), shapeOk, filtered);
+        return new Candidate(center, remaining, new ArrayList<>(kept), shapeOk, filtered, seedStructures);
     }
 
     private static boolean isDungeon(List<BlockPos> cluster, Set<BlockPos> containers, Set<BlockPos> spawners,

@@ -53,4 +53,15 @@ class DiagnosticsLogTest {
         assertDoesNotThrow(() -> log.candidate("minecraft:overworld", new BlockPos(0, 0, 0),
                 List.of(), Rejection.ALREADY_REPORTED));
     }
+
+    @Test
+    void seedDetailIsWrittenWithTheReason() throws IOException {
+        Path file = dir.resolve("diag.log");
+        DiagnosticsLog log = new DiagnosticsLog(file, 5_000_000L);
+        log.candidate("minecraft:overworld", new BlockPos(1, 2, 3),
+                List.of(new Signal(new BlockPos(1, 2, 3), SignalKind.CHEST)), Rejection.STRUCTURE_SEED,
+                "ancient city");
+        String line = Files.readAllLines(file, StandardCharsets.UTF_8).get(0);
+        assertTrue(line.contains("STRUCTURE_SEED:ancient_city"), line);
+    }
 }

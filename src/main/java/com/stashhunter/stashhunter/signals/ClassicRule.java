@@ -48,8 +48,19 @@ public final class ClassicRule {
 
     /** The volume and density limits of filter-natural-structures: natural structures spread a few chests wide. */
     public static boolean hasStashShape(List<BlockPos> cluster, Settings settings) {
+        return hasStashShape(cluster, settings, false);
+    }
+
+    /** Limits for a structure-locator server: a cluster outside a known structure may be bigger and sparser. */
+    public static final int RELAXED_VOLUME_FACTOR = 4;
+    public static final int RELAXED_DENSITY_DIVISOR = 4;
+
+    /** @param relaxed maxVolume times {@link #RELAXED_VOLUME_FACTOR}, minDensity divided by {@link #RELAXED_DENSITY_DIVISOR} */
+    public static boolean hasStashShape(List<BlockPos> cluster, Settings settings, boolean relaxed) {
+        double maxVolume = relaxed ? (double) settings.maxVolume() * RELAXED_VOLUME_FACTOR : settings.maxVolume();
+        double minDensity = relaxed ? settings.minDensity() / RELAXED_DENSITY_DIVISOR : settings.minDensity();
         double volume = StashClustering.boundingBoxVolume(cluster);
-        return volume <= settings.maxVolume() && cluster.size() / volume >= settings.minDensity();
+        return volume <= maxVolume && cluster.size() / volume >= minDensity;
     }
 
     /**
