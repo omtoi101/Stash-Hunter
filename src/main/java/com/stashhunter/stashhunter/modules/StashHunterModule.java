@@ -3,6 +3,7 @@ package com.stashhunter.stashhunter.modules;
 import com.stashhunter.stashhunter.StashHunter;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
 import com.stashhunter.stashhunter.signals.Candidate;
+import com.stashhunter.stashhunter.signals.CandidateDiagnosis;
 import com.stashhunter.stashhunter.signals.ClassicRule;
 import com.stashhunter.stashhunter.signals.ContainerFilter;
 import com.stashhunter.stashhunter.signals.FlightPeriods;
@@ -23,6 +24,9 @@ import com.stashhunter.stashhunter.signals.SignalScoring;
 import com.stashhunter.stashhunter.signals.Tier;
 import com.stashhunter.stashhunter.signals.TraceGroup;
 import com.stashhunter.stashhunter.signals.Verdict;
+import com.stashhunter.stashhunter.structures.SeedEvidence;
+import com.stashhunter.stashhunter.structures.SeedService;
+import com.stashhunter.stashhunter.structures.StructureLocator;
 import com.stashhunter.stashhunter.utils.ChunkScanSchedule;
 import com.stashhunter.stashhunter.utils.Config;
 import com.stashhunter.stashhunter.utils.DimensionIds;
@@ -174,6 +178,22 @@ public class StashHunterModule extends Module {
             Config.filterNaturalStructures = v;
             Config.saveLater();
         })
+        .build()
+    );
+
+    private final Setting<Boolean> useSeedStructures = sgGeneral.add(new BoolSetting.Builder()
+        .name("use-seed-structures")
+        .description("Uses the world seed (.sh seed, SeedCracker X or singleplayer) to drop containers inside vanilla structures. Not in classic sensitivity.")
+        .defaultValue(true)
+        .visible(filterNaturalStructures::get)
+        .build()
+    );
+
+    private final Setting<Boolean> relaxWithSeed = sgGeneral.add(new BoolSetting.Builder()
+        .name("relax-with-seed")
+        .description("With a world seed, allows bigger and sparser container groups, unless an unconfirmed structure is nearby. Not in classic sensitivity.")
+        .defaultValue(true)
+        .visible(filterNaturalStructures::get)
         .build()
     );
 
@@ -1152,6 +1172,12 @@ public class StashHunterModule extends Module {
             findStashesClassic(dim, x, z, range);
             return;
         }
+        StructureLocator locator = useSeedStructures.get() ? SeedService.locator() : null;
+        findStashes(dim, x, z, range, sens, locator);
+        if (locator != null) checkSeedPlacement(dim, locator);
+    }
+
+    private void findStashes(Dimension dim, int x, int z, int range, Sensitivity sens, StructureLocator locator) {
         String dimension = dim.name();
         int reach = range + maxClusterSize.get() + 16;
         Set<TraceGroup> enabled = enabledGroups();
@@ -1196,12 +1222,20 @@ public class StashHunterModule extends Module {
 
             @Override
             public boolean hasStashShape(List<BlockPos> blocks) {
-                return StashHunterModule.this.hasStashShape(blocks);
+                // Bigger and sparser groups are fine once no unconfirmed structure start could still contain them.
+                boolean relaxed = locator != null && relaxWithSeed.get() && StashClustering.center(blocks)
+                    .map(center -> !locator.hasOpenCandidateNear(dim, center)).orElse(false);
+                return ClassicRule.hasStashShape(blocks, classicSettings(), relaxed);
             }
 
             @Override
             public boolean nearStructureSpawner(BlockPos center) {
                 return isNearDetectedStructure(center);
+            }
+
+            @Override
+            public String seedStructureAt(BlockPos container) {
+                return locator == null ? null : locator.structureAt(dim, container).map(h -> h.kind().label()).orElse(null);
             }
         };
         for (Candidate candidate : SignalClusterer.candidates(signals, spawnerPositions, maxClusterDistance.get(),
@@ -1218,12 +1252,15 @@ public class StashHunterModule extends Module {
     }
 
     private void processCandidate(Dimension dim, Candidate candidate, Sensitivity sens, int threshold) {
-        for (Rejection reason : candidate.filtered().keySet()) diagnose(dim, candidate.center(), candidate.signals(), reason);
+        for (CandidateDiagnosis.Entry entry : CandidateDiagnosis.filterReasons(candidate)) {
+            diagnose(dim, candidate.center(), candidate.signals(), entry.reason(), entry.detail());
+        }
+        if (candidate.signals().isEmpty()) return; // every container filtered: only the filter reasons count
 
         Verdict verdict = SignalScoring.evaluate(candidate.signals(), candidate.keptContainers(),
             candidate.containerShapeOk(), sens, threshold);
         if (verdict.tier() == Tier.NONE) {
-            if (!candidate.filtered().isEmpty() || verdict.score() > 0) {
+            if (CandidateDiagnosis.lowScore(candidate, verdict)) {
                 diagnose(dim, candidate.center(), candidate.signals(), Rejection.LOW_SCORE);
             }
             return;
@@ -1275,11 +1312,31 @@ public class StashHunterModule extends Module {
 
     /** Counts a rejected candidate once per period and logs it to the diagnostics file. */
     private void diagnose(Dimension dim, BlockPos center, List<Signal> signals, Rejection reason) {
-        String key = dim.name() + ' ' + (center.getX() >> 3) + ' ' + (center.getZ() >> 3) + ' ' + reason;
+        diagnose(dim, center, signals, reason, null);
+    }
+
+    /** detail: the seed structure label of a structure (seed) rejection, counted per label. */
+    private void diagnose(Dimension dim, BlockPos center, List<Signal> signals, Rejection reason, String detail) {
+        String key = dim.name() + ' ' + (center.getX() >> 3) + ' ' + (center.getZ() >> 3) + ' ' + reason
+            + (detail == null ? "" : ' ' + detail);
         if (diagnosedCandidates.size() >= MAX_DIAGNOSED_CANDIDATES) diagnosedCandidates.clear();
         if (!diagnosedCandidates.add(key)) return;
-        diagnostics.rejected(reason);
-        diagnosticsLog().candidate(DimensionIds.idOf(dim), center, signals, reason);
+        if (reason == Rejection.STRUCTURE_SEED && detail != null) diagnostics.rejectedBySeed(detail);
+        else diagnostics.rejected(reason);
+        diagnosticsLog().candidate(DimensionIds.idOf(dim), center, signals, reason, detail);
+    }
+
+    /** The placement self-check: turns the seed filter off for this server once the seed's structures prove wrong. */
+    private void checkSeedPlacement(Dimension dim, StructureLocator locator) {
+        String dimension = dim.name();
+        int now = tickCounter;
+        boolean mismatch = locator.judge(dim,
+            chunk -> !scanSchedule.isDue(dimension, ChunkPos.getX(chunk), ChunkPos.getZ(chunk), now),
+            new SeedEvidence(dimension, signalIndex, entityIndex, spawnerIndex));
+        if (mismatch) {
+            SeedService.reportMismatch();
+            warning("World seed placement does not match this server - seed structure filter turned off.");
+        }
     }
 
     // ----- classic: the 26.2.2 evaluation -----
@@ -1307,11 +1364,6 @@ public class StashHunterModule extends Module {
         return new ClassicRule.Settings(blockDetectionThreshold.get(), maxClusterDistance.get(),
             maxClusterSize.get() / 2, filterNaturalStructures.get(), includeSpawners.get(), maxVolumeThreshold.get(),
             minDensityThreshold.get());
-    }
-
-    // The volume and density limits of filter-natural-structures, also used by the signal clusterer.
-    private boolean hasStashShape(List<BlockPos> cluster) {
-        return ClassicRule.hasStashShape(cluster, classicSettings());
     }
 
     // Block kinds come from the scan, not from the level: members of a cluster may lie in chunks
