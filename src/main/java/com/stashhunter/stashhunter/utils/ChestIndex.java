@@ -193,6 +193,13 @@ public final class ChestIndex {
         dirty = true;
     }
 
+    /** Removes the container at pos (both halves of a double chest). Does nothing if it isn't indexed. */
+    public void delete(String dimension, Pos pos) {
+        if (!contains(dimension, pos)) return;
+        remove(dimension, pos);
+        dirty = true;
+    }
+
     private void remove(String dimension, Pos pos) {
         Entry old = byPos.remove(key(dimension, pos));
         if (old == null) return;

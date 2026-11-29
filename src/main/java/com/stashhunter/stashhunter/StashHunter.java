@@ -1,5 +1,6 @@
 package com.stashhunter.stashhunter;
 
+import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.ChunkPacketDecoder;
 import com.stashhunter.stashhunter.utils.Config;
 import com.stashhunter.stashhunter.utils.DiscordWebhook;
@@ -62,6 +63,7 @@ public class StashHunter extends MeteorAddon {
         }, "StashHunter-Shutdown"));
 
         ChunkPacketDecoder.init();
+        ChestIndexStore.init();
 
         // Modules
         Modules.get().add(new StashHunterModule());

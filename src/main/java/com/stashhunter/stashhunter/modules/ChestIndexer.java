@@ -3,9 +3,9 @@ package com.stashhunter.stashhunter.modules;
 import com.stashhunter.stashhunter.StashHunter;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
 import com.stashhunter.stashhunter.utils.ChestIndex;
+import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.Config;
 import com.stashhunter.stashhunter.utils.ElytraController;
-import com.stashhunter.stashhunter.utils.ServerKey;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.entity.player.InteractBlockEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
@@ -44,7 +44,6 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,12 +60,10 @@ import java.util.Set;
     once the server sent its contents: a new menu has stateId 0 until the content packet arrives.
 */
 public class ChestIndexer extends Module {
-    private static final Path INDEX_DIR = MeteorClient.FOLDER.toPath().resolve("StashHunter").resolve("chest-index");
     // How long a click may take to open its container (blocked chest, lag) before it's given up.
     private static final int OPEN_TIMEOUT_TICKS = 40;
     // A container the player opened is re-read this often, so taking items out shows in the index.
     private static final int REREAD_INTERVAL_TICKS = 10;
-    private static final int SAVE_INTERVAL_TICKS = 1200;
     // Bounds the "already opened this session" memory.
     private static final int MAX_HANDLED = 8192;
 
@@ -159,7 +156,6 @@ public class ChestIndexer extends Module {
     );
 
     // Client thread only.
-    private ChestIndex index;
     private ClientLevel lastLevel;
     private final Set<BlockPos> handled = new HashSet<>(); // auto-opened (or given up) since activation
     private BlockPos autoTarget;          // the container auto-open clicked last
@@ -175,7 +171,6 @@ public class ChestIndexer extends Module {
 
     private int ticks;
     private int cooldown;
-    private int ticksSinceSave;
 
     // A found container as a box: both halves of a double chest. Client thread only.
     private record Highlight(String dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}
@@ -314,15 +309,11 @@ public class ChestIndexer extends Module {
 
     @Override
     public void onDeactivate() {
-        if (index != null) index.saveIfDirty();
         resetSession();
     }
 
     @EventHandler
     private void onGameLeft(GameLeftEvent event) {
-        // Also runs when the game window is closed from a world: wait for the write there.
-        if (index != null) index.close();
-        index = null; // the next server has its own file
         resetSession();
     }
 
@@ -336,10 +327,9 @@ public class ChestIndexer extends Module {
         cooldown = 0;
     }
 
-    /** The index of the current server, or null outside a world. */
+    /** The index of the current server, or null outside a world. Owned by {@link ChestIndexStore}. */
     public ChestIndex index() {
-        if (index == null && mc.level != null) index = ChestIndex.load(INDEX_DIR.resolve(ServerKey.current() + ".json"));
-        return index;
+        return ChestIndexStore.current();
     }
 
     @EventHandler
@@ -360,10 +350,6 @@ public class ChestIndexer extends Module {
             // Positions of another dimension mean nothing here.
             resetSession();
             lastLevel = mc.level;
-        }
-        if (++ticksSinceSave >= SAVE_INTERVAL_TICKS) {
-            ticksSinceSave = 0;
-            if (index != null) index.saveIfDirty();
         }
 
         AbstractContainerMenu open = mc.player.containerMenu;

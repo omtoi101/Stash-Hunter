@@ -115,6 +115,37 @@ class ChestIndexTest {
     }
 
     @Test
+    void deleteRemovesBothHalvesAndSaves() {
+        Path file = dir.resolve("server.json");
+        ChestIndex index = ChestIndex.load(file);
+        Pos left = new Pos(0, 64, 0), right = new Pos(1, 64, 0);
+        index.put(chest(left, right, item("minecraft:diamond", 1)));
+        index.put(chest(new Pos(9, 64, 9), null, item("minecraft:dirt", 1)));
+        index.saveIfDirty();
+
+        index.delete(OVERWORLD, right);
+        assertFalse(index.contains(OVERWORLD, left));
+        assertFalse(index.contains(OVERWORLD, right));
+        assertEquals(1, index.size());
+        index.close(); // saves the deletion
+
+        ChestIndex reloaded = ChestIndex.load(file);
+        assertFalse(reloaded.contains(OVERWORLD, left));
+        assertFalse(reloaded.contains(OVERWORLD, right));
+        assertEquals(1, reloaded.size());
+    }
+
+    @Test
+    void deleteOfUnknownPosChangesNothing() {
+        Path file = dir.resolve("server.json");
+        ChestIndex index = ChestIndex.load(file);
+        index.delete(OVERWORLD, new Pos(5, 5, 5));
+        index.close();
+
+        assertFalse(Files.exists(file), "nothing changed, so nothing is saved");
+    }
+
+    @Test
     void searchCountsShulkerContentsAndSortsByCount() {
         ChestIndex index = ChestIndex.load(dir.resolve("server.json"));
         index.put(chest(new Pos(0, 64, 0), null, item("minecraft:diamond", 5)));

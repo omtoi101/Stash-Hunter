@@ -5,6 +5,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
 import com.stashhunter.stashhunter.modules.ChestIndexer;
 import com.stashhunter.stashhunter.utils.ChestIndex;
+import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.DimensionIds;
 import com.stashhunter.stashhunter.utils.ElytraController;
 import com.stashhunter.stashhunter.utils.ServerKey;
@@ -103,7 +104,7 @@ public class ChestIndexCommand extends Command {
     }
 
     private ChestIndex index() {
-        ChestIndex index = Modules.get().get(ChestIndexer.class).index();
+        ChestIndex index = ChestIndexStore.current();
         if (index == null) error("Join a world first.");
         return index;
     }
