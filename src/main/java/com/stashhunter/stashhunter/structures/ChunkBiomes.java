@@ -28,4 +28,15 @@ public final class ChunkBiomes implements BiomeSampler {
     public int surfaceY() {
         return chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, 8, 8);
     }
+
+    /**
+     * WORLD_SURFACE: the same "not air" rule as vanilla's WORLD_SURFACE_WG, so it only differs by blocks placed after
+     * the terrain noise (trees, the structure itself, builds). Those can only raise the reading, which keeps a start
+     * rather than dropping a real one.
+     */
+    @Override
+    public int heightAt(int blockX, int blockZ) {
+        if ((blockX >> 4) != chunk.getPos().x() || (blockZ >> 4) != chunk.getPos().z()) return Integer.MIN_VALUE;
+        return chunk.getHeight(Heightmap.Types.WORLD_SURFACE, blockX & 15, blockZ & 15);
+    }
 }

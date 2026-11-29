@@ -3,7 +3,9 @@ package com.stashhunter.stashhunter.structures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Random;
+import java.util.function.IntBinaryOperator;
 import java.util.function.Predicate;
 
 /** Which structure of a set a start chunk generates, ported from vanilla 26.3. */
@@ -43,5 +45,35 @@ public final class StructurePick {
             totalWeight -= chosen.weight();
         }
         return Optional.empty();
+    }
+
+    /**
+     * Port of the terrain check in {@code WoodlandMansionStructure} / {@code EndCityStructure.findGenerationPoint}:
+     * {@code Structure.getLowestYIn5by5Box(context, chunk.getBlockX(7), chunk.getBlockZ(7), rotation)} with
+     * {@code rotation = Rotation.getRandom(context.random())}, the context random being a fresh
+     * {@code setLargeFeatureSeed(seed, chunkX, chunkZ)} (nothing draws from it before). The box offset is +5 on both
+     * axes, -5 on x for CLOCKWISE_90/CLOCKWISE_180 and -5 on z for CLOCKWISE_180/COUNTERCLOCKWISE_90; the lowest of
+     * its four corners counts. All four corners lie inside the start chunk.
+     *
+     * @param heightAt column height at absolute block x/z, {@link Integer#MIN_VALUE} if unknown (that corner is left
+     *                 out)
+     * @return the lowest known corner height, empty if no corner is known
+     */
+    public static OptionalInt lowestStartTerrain(long seed, int chunkX, int chunkZ, IntBinaryOperator heightAt) {
+        int rotation = WorldgenRandoms.largeFeature(seed, chunkX, chunkZ).nextInt(4);
+        int dx = rotation == 1 || rotation == 2 ? -5 : 5;
+        int dz = rotation == 2 || rotation == 3 ? -5 : 5;
+        int x = chunkX * 16 + 7;
+        int z = chunkZ * 16 + 7;
+        int[] heights = {heightAt.applyAsInt(x, z), heightAt.applyAsInt(x, z + dz), heightAt.applyAsInt(x + dx, z),
+            heightAt.applyAsInt(x + dx, z + dz)};
+        int lowest = Integer.MAX_VALUE;
+        boolean known = false;
+        for (int h : heights) {
+            if (h == Integer.MIN_VALUE) continue;
+            known = true;
+            lowest = Math.min(lowest, h);
+        }
+        return known ? OptionalInt.of(lowest) : OptionalInt.empty();
     }
 }

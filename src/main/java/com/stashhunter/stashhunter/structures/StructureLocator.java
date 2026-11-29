@@ -12,13 +12,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.LongPredicate;
 
 /**
  * Vanilla structure starts of one world seed. A random-spread start counts as confirmed once its chunk was seen and
- * the structure picked for it fits the chunk's biome; strongholds are always confirmed. Chunk positions as
+ * the structure picked for it fits the chunk's biome (and, for mansions and End cities, its terrain height);
+ * strongholds are always confirmed. Chunk positions as
  * {@link ChunkPos#pack}.
  */
 public final class StructureLocator {
@@ -82,7 +84,8 @@ public final class StructureLocator {
             Optional<String> picked = StructurePick.pick(seed, chunkX, chunkZ, s.structures, id -> {
                 Optional<StructureKind> kind = StructureKind.of(id);
                 return kind.isPresent() && kind.get().dimensions().contains(dim)
-                        && data.biomesOf(id).contains(biomes.biomeAt(probeY(kind.get(), dim, surfaceY)));
+                        && data.biomesOf(id).contains(biomes.biomeAt(probeY(kind.get(), dim, surfaceY)))
+                        && terrainAllows(kind.get(), chunkX, chunkZ, biomes);
             });
             starts.put(key, new Seen(picked.flatMap(StructureKind::of).orElse(null), surfaceY));
         }
@@ -159,6 +162,14 @@ public final class StructureLocator {
     synchronized boolean isStart(String setName, int chunkX, int chunkZ) {
         SpreadSet s = spreadByName.get(setName);
         return s != null && startAt(s, chunkX, chunkZ) == ChunkPos.pack(chunkX, chunkZ);
+    }
+
+    /** False if the kind needs a minimum terrain and the known corners of its start box lie below it. */
+    private boolean terrainAllows(StructureKind kind, int chunkX, int chunkZ, BiomeSampler biomes) {
+        OptionalInt min = kind.minStartTerrain();
+        if (min.isEmpty()) return true;
+        OptionalInt lowest = StructurePick.lowestStartTerrain(seed, chunkX, chunkZ, biomes::heightAt);
+        return lowest.isEmpty() || lowest.getAsInt() >= min.getAsInt();
     }
 
     private static int probeY(StructureKind kind, Dimension dim, int surfaceY) {

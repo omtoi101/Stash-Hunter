@@ -127,6 +127,14 @@ public enum StructureKind {
         return y >= minY(startSurfaceY) && y <= maxY(startSurfaceY);
     }
 
+    /**
+     * Lowest terrain under the start ({@link StructurePick#lowestStartTerrain}) vanilla needs to generate it: 60 for
+     * mansions and End cities, empty for every other kind.
+     */
+    public OptionalInt minStartTerrain() {
+        return this == MANSION || this == END_CITY ? OptionalInt.of(60) : OptionalInt.empty();
+    }
+
     /** Height the biome is probed at; empty means the surface. */
     public OptionalInt sampleY() {
         return sampleY;

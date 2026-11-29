@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -34,6 +35,11 @@ class StructureLocatorTest {
     }
 
     private static BiomeSampler biome(String id) {
+        return biome(id, SURFACE);
+    }
+
+    /** One biome everywhere, terrain at the given height in every column. */
+    private static BiomeSampler biome(String id, int terrain) {
         return new BiomeSampler() {
             @Override
             public String biomeAt(int y) {
@@ -43,6 +49,11 @@ class StructureLocatorTest {
             @Override
             public int surfaceY() {
                 return SURFACE;
+            }
+
+            @Override
+            public int heightAt(int blockX, int blockZ) {
+                return terrain;
             }
         };
     }
@@ -273,6 +284,96 @@ class StructureLocatorTest {
         assertEquals(1, reports);
         assertEquals(9, reportedAt, "the tenth judged start");
         assertTrue(locator.check().mismatch());
+    }
+
+    private static long endCityStart() {
+        return starts("minecraft:end_cities", "minecraft:end_highlands", id -> true, 1).get(0);
+    }
+
+    private static long mansionStart() {
+        return starts("minecraft:woodland_mansions", "minecraft:dark_forest", id -> true, 1).get(0);
+    }
+
+    @Test
+    void lowEndCityTerrainIsNoStart() {
+        long start = endCityStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.End, ChunkPos.getX(start), ChunkPos.getZ(start), biome("minecraft:end_highlands", 59));
+        assertEquals(Optional.empty(), locator.structureAt(Dimension.End, chestNear(start)));
+    }
+
+    @Test
+    void highEndCityTerrainIsAStart() {
+        long start = endCityStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.End, ChunkPos.getX(start), ChunkPos.getZ(start), biome("minecraft:end_highlands", 60));
+        assertEquals(Optional.of(new StructureHit(StructureKind.END_CITY, start)),
+                locator.structureAt(Dimension.End, chestNear(start)));
+    }
+
+    @Test
+    void lowMansionTerrainIsNoStart() {
+        long start = mansionStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.Overworld, ChunkPos.getX(start), ChunkPos.getZ(start), biome("minecraft:dark_forest", 50));
+        assertEquals(Optional.empty(), locator.structureAt(Dimension.Overworld, chestNear(start)));
+    }
+
+    @Test
+    void highMansionTerrainIsAStart() {
+        long start = mansionStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.Overworld, ChunkPos.getX(start), ChunkPos.getZ(start), biome("minecraft:dark_forest", 75));
+        assertEquals(Optional.of(new StructureHit(StructureKind.MANSION, start)),
+                locator.structureAt(Dimension.Overworld, chestNear(start)));
+    }
+
+    @Test
+    void unknownTerrainKeepsTheStart() {
+        // No column of the chunk known (outside the sampled chunk): today's behaviour, the start stands.
+        long start = endCityStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.End, ChunkPos.getX(start), ChunkPos.getZ(start),
+                biome("minecraft:end_highlands", Integer.MIN_VALUE));
+        assertEquals(Optional.of(new StructureHit(StructureKind.END_CITY, start)),
+                locator.structureAt(Dimension.End, chestNear(start)));
+    }
+
+    @Test
+    void terrainOnlyMattersForMansionsAndEndCities() {
+        long start = villageStart();
+        StructureLocator locator = locator();
+        locator.chunkSeen(Dimension.Overworld, ChunkPos.getX(start), ChunkPos.getZ(start), biome(PLAINS, 10));
+        assertEquals(Optional.of(new StructureHit(StructureKind.VILLAGE, start)),
+                locator.structureAt(Dimension.Overworld, chestNear(start)));
+    }
+
+    @Test
+    void lowestStartTerrainReadsFourCornersInsideTheChunk() {
+        int cx = -3, cz = 5;
+        List<String> asked = new ArrayList<>();
+        OptionalInt lowest = StructurePick.lowestStartTerrain(SEED, cx, cz, (x, z) -> {
+            asked.add(x + "," + z);
+            assertEquals(cx, Math.floorDiv(x, 16));
+            assertEquals(cz, Math.floorDiv(z, 16));
+            return 100 + (x & 15) + (z & 15);
+        });
+        assertEquals(4, asked.size());
+        assertTrue(asked.contains((cx * 16 + 7) + "," + (cz * 16 + 7)), "corner at block 7/7: " + asked);
+        int min = asked.stream().mapToInt(s -> {
+            String[] p = s.split(",");
+            return 100 + (Integer.parseInt(p[0]) & 15) + (Integer.parseInt(p[1]) & 15);
+        }).min().orElseThrow();
+        assertEquals(OptionalInt.of(min), lowest);
+    }
+
+    @Test
+    void lowestStartTerrainIgnoresUnknownColumns() {
+        int bx = 7, bz = 7;
+        assertEquals(OptionalInt.of(80), StructurePick.lowestStartTerrain(SEED, 0, 0,
+                (x, z) -> x == bx && z == bz ? 80 : Integer.MIN_VALUE));
+        assertEquals(OptionalInt.empty(), StructurePick.lowestStartTerrain(SEED, 0, 0,
+                (x, z) -> Integer.MIN_VALUE));
     }
 
     @Test
