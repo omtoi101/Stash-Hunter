@@ -44,7 +44,7 @@ class PackPlannerTest {
         LootLedger l = new LootLedger(List.of(item(0, "minecraft:diamond_pickaxe", 1), item(3, "minecraft:golden_apple", 10)));
         List<InvItem> inv = List.of(item(0, "minecraft:diamond_pickaxe", 1), item(3, "minecraft:golden_apple", 14),
             item(12, "minecraft:elytra", 1));
-        assertEquals(List.of(3, 12), PackPlanner.slotsToPack(inv, l));
+        assertEquals(List.of(12), PackPlanner.slotsToPack(inv, l));
     }
 
     @Test void fullMeansNoFreeMainOrHotbarSlot() {
@@ -53,5 +53,11 @@ class PackPlannerTest {
         assertFalse(PackPlanner.inventoryFull(inv));
         inv.add(item(35, "minecraft:stone", 1));
         assertTrue(PackPlanner.inventoryFull(inv));
+    }
+
+    @Test void mixedStackIsNotPacked() {
+        LootLedger l = new LootLedger(List.of(item(3, "minecraft:golden_apple", 10)));
+        List<InvItem> inv = List.of(item(3, "minecraft:golden_apple", 15), item(4, "minecraft:elytra", 1));
+        assertEquals(List.of(4), PackPlanner.slotsToPack(inv, l));
     }
 }
