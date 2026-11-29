@@ -16,6 +16,11 @@ One line per change. How a feature works and what each setting does is in the [R
 - **Hint to stash:** a hint that grows into a stash reports **"Stash Updated"** (also on Discord) and replaces the hint waypoint, even across sessions.
 - **`.sh diag`** and a diagnostics log `meteor-client/StashHunter/diagnostics/<server>.log` (rejected candidates with reason, 5 MB then `.old`), plus a chat hint to raise `scan-radius` when the server sends chunks well beyond it.
 - **`dropped-item-esp`**, **`mob-gear-esp`** and **`tunnel-esp`** (new modules, off by default, clean-room): outline valuable dropped items, mobs with player gear (also a weak trace) and shafts, tunnels and staircases dug by players (`chunks-per-tick` keeps the scan cost per tick small).
+- **Seed structure locator.** With the world seed, containers inside vanilla structures (villages, ancient cities, trial chambers, strongholds, mansions, outposts, temples, shipwrecks, buried treasure, igloos, ocean ruins, ruined portals, fortresses, bastions, End cities) are no longer reported as stashes; shulker boxes, ender chests and traces are never filtered, mineshafts never filter containers. Only in `normal` and `sensitive`; `classic` is unchanged. Settings `use-seed-structures` and `relax-with-seed` (bigger and sparser container groups outside structures are kept).
+- **`.sh seed`** shows the source of the server's world seed and whether the filter is on; `.sh seed <seed>`, `.sh seed show` (prints the seed in chat, so don't share `logs/latest.log` afterwards) and `.sh seed clear`. The seed is stored per server in `meteor-client/StashHunter/seeds.json` and never sent anywhere.
+- **SeedCracker X** (optional mod): its cracked world seed is taken over automatically ("World seed received from SeedCracker X").
+- Placement self-check: if the seed's structures show no loot on a server (at least 10 judged, under 30 % hits), the filter turns itself off for that server with a chat message.
+- Candidates that the seed filter removed completely are listed in `.sh diag` with their structures, for example `structure (seed): 3 (village 2, ancient city 1)`.
 
 ### Changed
 
@@ -24,6 +29,7 @@ One line per change. How a feature works and what each setting does is in the [R
 - Shulker boxes and ender chests count as containers for a stash; the structure filters (volume, density, dungeon, spawner distance) only apply to chests, barrels and the like, not to shulker boxes, ender chests or traces.
 - `notification-density-threshold` only guards stashes found by the container count alone; stashes that reach the stash score always get their waypoint and Discord message.
 - `activated-spawner-detector` also reports spawners of natural structures that have blocks placed or removed around them (farms) as traces.
+- `slime-chunks` uses the seed of `.sh seed` (or SeedCracker X, or the singleplayer world) and no longer has a visible `world-seed` setting. An old `world-seed` value is assigned to the first multiplayer server joined without a stored seed and then cleared; singleplayer worlds use their real seed and are skipped. Without a seed it says "No world seed - use .sh seed <seed>".
 
 ### Fixed
 
@@ -43,6 +49,8 @@ One line per change. How a feature works and what each setting does is in the [R
 - `ClientboundLevelChunkWithLightPacket` is a record in 26.3 (`x()`, `z()`, `chunkData()`); block entity tags are read with `forEachBlockEntityTag`.
 - `ChunkPacketDecoder` reads the chunk sections itself, because `LevelChunk.replaceWithPacketData` now also creates block entities.
 - `utils/DimensionIds` (+ test): Meteor 26.3 dropped `Dimension.toString()` returning the vanilla id, which hid the `.chest-index` `[+waypoint]` link.
+- New package `structures/` (structure kinds and radii, placement math, `SeedService`, `SeedStore`, `StructureLocator`, `SeedEvidence` for the self-check) with unit tests; the structure-set data is read from the Minecraft jar and the filter stays off if it is missing. Placement tests against real `/locate` data are still pending.
+- SeedCracker X is compiled against `com.github.19MisterX98:SeedcrackerX:2.15.6` from JitPack (`compileOnly`, not bundled; it is not on Modrinth). `seedcrackerx` entrypoint and `suggests` in `fabric.mod.json`; without the mod nothing of it is loaded.
 
 ## [v26.2.2] - 2026-11-10
 

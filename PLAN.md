@@ -1,6 +1,6 @@
 # Stash-Hunter — Plan
 
-## Stand (2026-11-28)
+## Stand (2026-11-29)
 
 - Branch `port/26.3`: Port auf **MC 26.3** erledigt (Version `26.3.0-dev`, Build grün, 292 Tests in 50 Suites).
   Release 26.3.0 kommt in Etappen, Designs und Pläne unter `docs/superpowers/`. In-game-Test auf
@@ -10,6 +10,12 @@
   Kandidat (Portal + Rahmen = eine Spur), Hinweis ohne starke Art braucht zwei verschiedene Arten,
   Spuren pro Section zusammengefasst, Classic-Entscheidung in `ClassicRule` getestet. Nächster Schritt: Checkliste „Erkennung (Signal-Score)“
   und „Singleplayer-Testwelt Erkennung“ in Abschnitt 1 in-game abarbeiten.
+- **Struktur-Locator mit Welt-Seed (44, 45)** ist implementiert und dokumentiert (README, CHANGELOG),
+  Build grün: `structures/` (Platzierung aus dem Seed, `SeedService`/`SeedStore`, Filter nur für
+  CONTAINER, Lockerung, Selbstprüfung), `.sh seed`, SeedCracker X optional (`compileOnly` über JitPack).
+  Offen: Platzierungstests gegen echte `/locate`-Daten (Seed 20261128, Datapack unter
+  `src/test/resources/structure-locator/datapack/fixtures`), sobald die `latest.log` des Nutzers da ist;
+  außerdem die Checkliste „Struktur-Locator“ in Abschnitt 1 in-game.
 
 ### Stand 2026-11-10
 
@@ -272,6 +278,26 @@ Sonstige Module:
 - [ ] Config bei geöffneter `stash-hunter.properties` (z. B. im Editor) ändern: Änderung landet
       in der Datei, keine `.tmp`-Reste in `meteor-client/`
 
+Struktur-Locator (Singleplayer, Seed bekannt):
+- [ ] Unveränderte Truhen in Dorf, Ancient City, Trial Chamber, Bastion, Festung, End City,
+      Wüstentempel, Schiffswrack, Vergrabenem Schatz und Ruiniertem Portal → keine Meldung;
+      `.sh diag` zeigt „structure (seed): … (<typ> …)“
+- [ ] 6 dichte Kisten außerhalb jeder Struktur → Stash; Shulker in einem Dorf → Hinweis
+- [ ] Dünner Kistenlager-Cluster (zu groß für `max-volume-threshold`) wird mit Seed gemeldet, ohne
+      Seed nicht
+- [ ] `.sh seed` direkt nach dem Betreten mitten in einem Dorf → Filter greift sofort (Nachtragen
+      geladener Chunks)
+- [ ] Falscher Seed auf einem Server → nach einigen Strukturen Chat „World seed placement does not
+      match this server …“, `.sh seed` zeigt „off (seed placement …)“; `.sh seed clear` schaltet
+      wieder frei
+- [ ] SeedCracker X installiert → „World seed received from SeedCracker X“, `.sh seed` zeigt
+      „SeedCracker X“; ohne SeedCracker X kein Fehler im Log
+- [ ] Alter `world-seed`-Wert → beim nächsten Beitritt „Assigned the old slime-chunks world-seed
+      to …“, ein zweiter Server bekommt ihn nicht
+- [ ] `slime-chunks` ohne Seed → „No world seed - use .sh seed <seed>“
+- [ ] Radien aus der Tabelle im Plan (`docs/superpowers/plans/2026-11-29-structure-locator.md`)
+      stichprobenartig an echten Strukturen prüfen und bei Bedarf anpassen
+
 ## 2. Bekannte Kleinigkeiten
 
 Alle erledigt (2026-10-31, Details im CHANGELOG). `unfocused-fps-limiter` ist entfernt (siehe 4).
@@ -300,17 +326,14 @@ Neue Module/Settings sind opt-in bzw. standardmäßig aus.
 ### Welt-Seed (44, 45, 47)
 
 Im Multiplayer ist der Seed client-seitig nicht verfügbar. Im Singleplayer über
-`getSingleplayerServer().overworld().getSeed()`. Das Setting `world-seed` existiert schon
-(Slime-Chunks, 46) und kann als Basis dienen.
+`getSingleplayerServer().overworld().getSeed()`. Seit dem Struktur-Locator liegt der Seed pro Server
+in `StashHunter/seeds.json` (`.sh seed`, SeedCracker X, Singleplayer).
 
-- **44 Struktur-Locator mit `world-seed`** (mittel, hoher Nutzen): Strukturen aus dem Seed
-  vorausberechnen und als Overlay/Waypoints zeigen. Macht `filterNaturalStructures` exakt und
-  liefert Flugziele.
-- **45 Seed-Cracking** (hoch): Seed aus beobachteten Daten zurückrechnen (wie SeedCrackerX),
-  z. B. mit `KaptainWutax/Seedfinding` (Lizenz prüfen). Nur im eigenen Thread, Fortschritt im HUD,
-  opt-in und klar gekennzeichnet (auf öffentlichen Servern meist unerwünscht).
-- **47 Erz-/Biom-Vorhersage** (baut auf 44 auf): Scan-Ziele priorisieren, uninteressante Biome
-  überspringen.
+- ~~**44 Struktur-Locator mit `world-seed`**~~ ✅ erledigt (2026-11-29), siehe Abschnitt 5. Als
+  Overlay/Waypoints/Flugziele gibt es ihn noch nicht, er filtert nur Container.
+- ~~**45 Seed-Cracking**~~ ✅ über die optionale Mod SeedCracker X gelöst (der Seed wird über deren API
+  übernommen), kein eigenes Cracking.
+- ~~**47 Erz-/Biom-Vorhersage**~~ gestrichen (nicht gewollt).
 
 ### Stash-Auswertung
 
@@ -378,6 +401,12 @@ Im Multiplayer ist der Seed client-seitig nicht verfügbar. Im Singleplayer übe
   Spuren im Signal-Score (Gruppe `portals`).
 - **62 ESP-Suite** (2026-11-28): `dropped-item-esp`, `mob-gear-esp` (auch schwache Spur) und
   `tunnel-esp` (Hole/Tunnel/Stair); PotESP als `UNNATURAL_POT`-Signal, EntityClusterESP über Stacked-Minecarts/Entity-Signale.
+- **44, 45 Struktur-Locator** (2026-11-29): Der Seed (`.sh seed`, SeedCracker X, Singleplayer; Speicher
+  `StashHunter/seeds.json`) berechnet Strukturen (`structures/`); Container darin werden nicht mehr
+  gemeldet (`structure (seed)`), Lockerung von Volumen/Dichte außerhalb (`relax-with-seed`),
+  Selbstprüfung gegen falsche Seeds. Nur `normal`/`sensitive`; Mineshafts filtern keine Container.
+  SeedCracker X ist optional (`compileOnly` über JitPack, nicht gebündelt). `slime-chunks` nutzt
+  denselben Seed, das alte `world-seed` wird dem ersten Server zugewiesen. 47 gestrichen.
 - **Port auf MC 26.3** (2026-11-28, Branch `port/26.3`): Pins angehoben, Chunk-Paket-API angepasst.
   26.4 offen.
 - **33** `Logger.java` entfernt (alles über `StashHunter.LOG`). **34** echtes Icon.

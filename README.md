@@ -27,6 +27,7 @@ Built for **Minecraft 26.3**. Current version: **26.3.0** (in development; see t
 - **Stash detection:** scans the full world height around you, scores containers and player traces (signs, beds, portals, named or traded mobs, placed bedrock, ...) with a signal score and filters natural structures. `sensitivity` picks `normal` (default), `sensitive`, or `classic` (the container-only detection of 26.2.2). Big finds are reported once as a **stash** (Meteor waypoint, optionally a Xaero's Minimap waypoint, Discord); small finds such as a lone shulker box are reported as a **hint**. Finds of this session are outlined in the world (Stash ESP). `.sh diag` shows what the scan saw and why candidates were rejected.
 - **ESP helpers** (off by default): `dropped-item-esp` (valuable items on the ground), `mob-gear-esp` (mobs with player gear) and `tunnel-esp` (shafts, tunnels and staircases dug by players).
 - **Chunk analysis:** `NewerNewChunks` marks new and old chunks and lets the flight follow chunk trails; `old-chunk-notifier` tells you when you reach old terrain; `slime-chunks` marks slime chunks.
+- **Seed structure locator:** with the world seed of a server (`.sh seed <seed>`, the optional SeedCracker X mod, or singleplayer), containers inside villages, ancient cities, trial chambers, bastions, fortresses, End cities, temples, shipwrecks and other vanilla structures are no longer reported as stashes, and thin or oversized container clusters outside them are no longer thrown away. See [How it works](#how-it-works).
 - **More base signals:** `activated-spawner-detector` (spawners a player has been near), `stacked-minecarts` (hidden minecart storage), `cave-disturbance-detector` (blocks broken in cave air) and `chest-index` (searchable record of container contents per server).
 - **Unattended runs:** `auto-elytra-repair` (spare elytra or landing + XP bottles), `stuck-detector`, `altitude-loss-detector`, `auto-firework`, landing on low rockets, plus `player-alarms`, `online-player-activity` and `auto-logout`.
 - **Notifications:** Discord webhook messages for finds, players, deaths, repairs, landings and disconnects, and a HUD element with the flight status.
@@ -38,6 +39,7 @@ Built for **Minecraft 26.3**. Current version: **26.3.0** (in development; see t
 - Java **25**
 - *(Optional)* [Baritone](https://github.com/MeteorDevelopment/baritone) for 26.3 (the Meteor fork), for obstacle-aware pathfinding
 - *(Optional)* [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap) for 26.3, to get stash waypoints on the minimap and Xaero's World Map too (`save-to-xaero`)
+- *(Optional)* [SeedCracker X](https://github.com/19MisterX98/SeedcrackerX), to hand its cracked world seed to the seed structure locator (see [How it works](#how-it-works))
 
 Fabric API is **not** required.
 
@@ -112,6 +114,14 @@ How many points a report needs depends on `sensitivity`:
 - A cluster that is too big or too sparse is not simply dropped: it is split into tighter groups, and a group that still has enough blocks and passes the filters is reported. So a stash hidden in or next to a natural structure, or a base with a few chests far away from its storage room, is still found.
 - These filters are heuristics. Structure loot (dungeons, mineshafts, villages) can still be reported now and then.
 
+**Seed structure locator.** Servers don't send the world seed, but with it the addon can calculate where vanilla structures generate. The seed comes from `.sh seed <seed>` (manual), from SeedCracker X, or from the world itself in singleplayer; in that order of priority, stored per server (see [Files it creates](#files-it-creates)). It never leaves your computer: it is not sent to Discord, not written to the log or the diagnostics log, and only printed in chat by `.sh seed show`. Minecraft also writes chat lines to `logs/latest.log`, so after `.sh seed show` don't share that log. Setup: run `.sh seed <seed>` once per server, or install [SeedCracker X](https://github.com/19MisterX98/SeedcrackerX) and let it crack the seed ("World seed received from SeedCracker X" in chat).
+
+- **Filter:** a container inside a structure is dropped, with the structure as the reason (`structure (seed)` in `.sh diag`, for example `structure (seed): 3 (village 2, ancient city 1)`). It applies to villages, ancient cities, trial chambers, strongholds, woodland mansions, pillager outposts, desert pyramids, jungle temples, shipwrecks, buried treasure, igloos, ocean ruins, ruined portals, Nether fortresses, bastions and End cities. Shulker boxes, ender chests and traces are never filtered, so a shulker box in a village is still a hint. Mineshafts are calculated but never filter containers, because their loot lies in chest minecarts, not chests.
+- **Unconfirmed structures:** a structure only filters once the addon has seen its start chunk and the biome there fits. A structure it never saw, or a start chunk that `NewerNewChunks` (active) knows as old generation (before 1.18), filters nothing.
+- **Relax:** with `relax-with-seed` on, a container group outside every structure may be four times bigger (`max-volume-threshold`) and four times sparser (`min-density-threshold`), unless an unconfirmed structure is nearby. So a spread-out storage room is reported with the seed and not without.
+- **Self-check:** after at least 10 judged structures, if fewer than 30 % show loot, the seed's structures don't match the server (wrong seed, other version, custom generation). The chat says `World seed placement does not match this server - seed structure filter turned off.` and the filter stays off for this server until `.sh seed clear` or a new seed.
+- Only in `normal` and `sensitive`. `classic` stays as in 26.2.2, without seed filter and relax. With `filter-natural-structures` off nothing is filtered either.
+
 **Reporting.**
 
 - Each stash or hint is reported once. Another cluster within `report-dedupe-radius` of a reported one, or of an existing stash or hint waypoint, is not reported again.
@@ -122,7 +132,7 @@ How many points a report needs depends on `sensitivity`:
 - If a stash was first seen only in part and a later scan finds it with at least 3 and 20 % more blocks, a **"Stash Updated"** report also follows (chat and Discord, without `@everyone`) and both waypoints move to the new centre. Two reported halves that turn out to be one stash are merged.
 - **Stash ESP:** the containers of every stash and hint found this session are outlined in the world (see [Stash ESP settings](#stash-esp)). Containers broken since are no longer drawn.
 
-**Diagnostics.** `.sh diag` prints what the scan did in the current period (a flight, or the time standing since the module was enabled or the last flight ended) and in the whole session: chunks scanned and never loaded, signals per category, candidates rejected per reason (low score, structure shape, dungeon, spawner, already reported), hints and stashes. When a flight ends, its summary is printed in chat; a landing for `auto-elytra-repair` does not end the flight period. Every rejected candidate is also written to a log file (see [Files it creates](#files-it-creates)). When a flight starts and your render distance reaches well beyond `scan-radius`, the chat suggests a larger radius.
+**Diagnostics.** `.sh diag` prints what the scan did in the current period (a flight, or the time standing since the module was enabled or the last flight ended) and in the whole session: chunks scanned and never loaded, signals per category, candidates rejected per reason (low score, structure shape, structure (seed), dungeon, spawner, already reported), hints and stashes. A cluster that the seed filter removed completely is listed here with its structures. When a flight ends, its summary is printed in chat; a landing for `auto-elytra-repair` does not end the flight period. Every rejected candidate is also written to a log file (see [Files it creates](#files-it-creates)). When a flight starts and your render distance reaches well beyond `scan-radius`, the chat suggests a larger radius.
 
 **Staying alive.** The flight is paused automatically (and saved, so `.sh resume` continues it) when you die, change dimension or leave the server. If the elytra breaks or goes missing and isn't replaced or repaired in time, the bot sends an "Out of Elytras" notification and disconnects, instead of falling.
 
@@ -145,6 +155,10 @@ How many points a report needs depends on `sensitivity`:
 | `.sh repair` | Shows the Auto Elytra Repair state and your elytra's durability. |
 | `.sh repair toggle` | Turns Auto Elytra Repair on or off. |
 | `.sh diag` | Shows the scan diagnostics: chunks scanned and never loaded, signals per category, rejected candidates per reason, hints and stashes, for the current period and the session. |
+| `.sh seed` | Shows where this server's world seed comes from (`manual`, `SeedCracker X` or `singleplayer`) and whether the seed structure filter is on or off (with the reason), without printing the seed. |
+| `.sh seed show` | Prints the seed in chat. Minecraft also writes chat lines to `logs/latest.log`, so don't share that log afterwards. |
+| `.sh seed <seed>` | Sets the seed of the current server, as a number or as text (hashed like the Create World screen). It also applies to chunks that are already loaded. |
+| `.sh seed clear` | Forgets the seed of the current server and turns the filter on again if the self-check had turned it off. |
 | `.sh help` | Prints a short command reference in chat. |
 | `.clear-stashes` | Forgets the already reported stashes of the current server (also on disk), so they can be reported again. Existing stash waypoints still prevent a repeat report until you delete them. |
 | `.clear-players` | Forgets the recently reported players, so they are reported again. |
@@ -187,6 +201,8 @@ Scans for stashes, drives the flight and sends the notifications. It must be ena
 | `max-volume-threshold` | Clusters with a larger bounding box are split into tighter groups; a group that is still larger counts as a natural structure. | 5000 |
 | `filter-natural-structures` | Apply the natural-structure filters (volume, density, and the structure filter below). | true |
 | `structure-filter-radius` | With `activated-spawner-detector` on: ignore clusters whose center is within this many blocks of a natural-structure spawner (dungeon, mineshaft, trial chamber, ...). Spawners with blocks placed/removed around them (farms) don't count. 0 = off; 6-8 covers dungeon chests. | 0 |
+| `use-seed-structures` | Use the world seed (`.sh seed`, SeedCracker X, singleplayer) to drop containers inside vanilla structures. Only in `normal` and `sensitive`, and with `filter-natural-structures` on. | true |
+| `relax-with-seed` | With a world seed, allow bigger (x4) and sparser (/4) container groups, unless an unconfirmed structure is nearby. Only in `normal` and `sensitive`, and with `filter-natural-structures` on. | true |
 | `include-spawners` | Also count mob spawners as weak traces (spawner farms are a base signal). A plain dungeon (spawner + up to two chests) is still ignored while `filter-natural-structures` is on. | false |
 | `min-density-threshold` | Minimum blocks per bounding-box volume for a cluster to count. Sparser clusters are split like oversized ones. | 0.002 |
 | `notification-density-threshold` | Minimum density for a Discord message and waypoint of a stash found by its container count alone. 0 reports every find. | 0.005 |
@@ -368,14 +384,15 @@ Colours (sides / lines) can be set separately for each chunk type:
 
 ### Slime Chunks (`slime-chunks`)
 
-Marks slime chunks around you in the Overworld as green squares. In Java Edition they depend on the world seed, which servers don't send: in singleplayer the module uses the real seed, in multiplayer you have to enter it.
+Marks slime chunks around you in the Overworld as green squares. In Java Edition they depend on the world seed, which servers don't send: in singleplayer the module uses the real seed, in multiplayer it uses the seed of the current server from `.sh seed <seed>` or SeedCracker X (without one it says `No world seed - use .sh seed <seed>`).
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `world-seed` | The world seed, as a number or as text (hashed like the Create World screen). Ignored in singleplayer. | empty |
 | `radius` | How many chunks around you to mark. | 16 |
 | `render-height` | Height of the squares. Slimes spawn below y=40. | 40 |
 | `shape-mode`, `side-color`, `line-color` | Look of the squares. | Both, green |
+
+The old `world-seed` setting is gone from the settings. If you had entered a value, it is assigned to the first multiplayer server you join without a stored seed (chat: `Assigned the old slime-chunks world-seed to <server>.`) and then cleared; singleplayer worlds use their real seed and are skipped.
 
 ### Old Chunk Notifier (`old-chunk-notifier`)
 
@@ -561,6 +578,7 @@ Add the **stash-hunter-status** element in Meteor's HUD editor. It shows the bot
 | `meteor-client/StashHunter/NewChunks/<server>/<dimension>/*.txt` | Chunk data saved by NewerNewChunks, one file per chunk type (`NewChunkData.txt`, `OldChunkData.txt`, `BeingUpdatedChunkData.txt`, `OldGenerationChunkData.txt`, `BlockExploitChunkData.txt`) with one `[x, z]` chunk position per line. Older versions saved it under `StashHunter/NewChunks/` relative to the launcher's working directory; that folder is moved here automatically the first time it's needed. |
 | `meteor-client/StashHunter/chest-index/<server>.json` | Containers recorded by `chest-index`: dimension, position (and the other half of a double chest), block, slot count, time, the items summed per id, and each shulker box inside with its name and contents. A file that can't be parsed is moved to `<server>.json.corrupt`. `.chest-index clear` deletes it. |
 | `meteor-client/StashHunter/diagnostics/<server>.log` | One line per rejected candidate (time, dimension, position, reason, signals found), written by the scan. At 5 MB it moves to `<server>.log.old` and a new file starts. Use it to see why a suspected base wasn't reported. |
+| `meteor-client/StashHunter/seeds.json` | The world seed per server (and where it came from), set by `.sh seed`, SeedCracker X or the migration of the old `world-seed`. Stored locally only and never sent anywhere. `.sh seed clear` removes the entry of the current server. A file that can't be parsed is moved to `seeds.json.corrupt`. |
 | `meteor-client/StashHunter/reported-stashes/<server>.txt` | Stashes already reported on that server (`dimension x y z` per line), so they aren't reported again after a reconnect. `.clear-stashes` deletes it. |
 
 All paths are relative to your Minecraft game directory. Config, trips and the chest index are written through a temp file (trips and the chest index on a background thread, so saving never stutters), so a crash mid-save keeps the previous version; leftover `*.tmp` files are cleaned up on the next start. Log output goes to the normal game log (`logs/latest.log`).
@@ -578,6 +596,7 @@ All paths are relative to your Minecraft game directory. Config, trips and the c
   - A warning that chunks "never loaded" means parts of the area were not scanned. Lower `scan-radius` (and the strip width) below the server's view distance, or fly slower.
 - **Too many false positives**: Raise `block-detection-threshold` or `min-density-threshold`, or lower `max-volume-threshold`.
 - **Too many hints**: Use `sensitivity` `normal` instead of `sensitive`, switch off the trace group that fires near you in the **Signals** settings (for example `entities` near a village; `.sh diag` shows the signals per category), or use `sensitivity` `classic` for no hints at all.
+- **Seed filter off after a message**: `World seed placement does not match this server` means the seed's structures didn't show loot where expected. Check the seed (`.sh seed`), then `.sh seed <seed>` or `.sh seed clear`.
 - **Too few hints**: Use `sensitivity` `sensitive` (hint score 4, stash score 15) and check that the trace groups in **Signals** are on. A single kind of trace (one portal, one concrete wall) is never a hint on purpose; `.sh diag` and the diagnostics log show candidates rejected for a low score.
 - **Repairs never start**: The repair needs XP bottles in your inventory and a Mending elytra, and the module must be enabled (`.sh repair` shows its state).
 - **The bot landed and stands still**: A low-rocket landing, a failed repair or a Baritone landing it couldn't take off from saves the flight and pauses it. Restock rockets / XP bottles and run `.sh resume`.
@@ -609,4 +628,5 @@ Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE).
 
 - **omtoi**: original author and maintainer.
 - **papxx**: port to Minecraft 26.2 and the current Meteor Client.
+- **SeedCracker X** (19MisterX98, MIT): optional. If installed, Stash-Hunter receives the cracked world seed through its public API (`SeedCrackerAPI`); nothing of it is bundled or copied.
 - **PathSeeker** (FaxHack / dev.journey, Apache-2.0): original `ActivatedSpawnerDetector` and `StackedMinecartsDetector`, ported and adapted.
