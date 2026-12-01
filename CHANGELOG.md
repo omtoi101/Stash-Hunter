@@ -21,6 +21,8 @@ One line per change. How a feature works and what each setting does is in the [R
 - **SeedCracker X** (optional mod): its cracked world seed is taken over automatically ("World seed received from SeedCracker X").
 - Placement self-check: if the seed's structures show no loot on a server (at least 10 judged, under 30 % hits), the filter turns itself off for that server with a chat message.
 - Candidates that the seed filter removed completely are listed in `.sh diag` with their structures, for example `structure (seed): 3 (village 2, ancient city 1)`.
+- **`storage-looter`** (new module, off by default, idea from PathSeeker): `.sh loot` loots a found stash: it breaks and picks up the shulker boxes, takes the wanted items (`loot-mode`, `loot-list`, `ignore-list`) out of containers, packs loose loot into empty shulker boxes and stores every filled one in your ender chest. Your own items stay untouched; it pauses for strangers (`player-pause-radius`) and damage and aborts on death or dimension change.
+- **`.chest-index gui`** and the `gui-key` setting open a window with search, filters, sorting and *Go*, *Waypoint* and *Delete* buttons for the recorded containers.
 
 ### Changed
 
@@ -30,6 +32,7 @@ One line per change. How a feature works and what each setting does is in the [R
 - `notification-density-threshold` only guards stashes found by the container count alone; stashes that reach the stash score always get their waypoint and Discord message.
 - `activated-spawner-detector` also reports spawners of natural structures that have blocks placed or removed around them (farms) as traces.
 - `slime-chunks` uses the seed of `.sh seed` (or SeedCracker X, or the singleplayer world) and no longer has a visible `world-seed` setting. An old `world-seed` value is assigned to the first multiplayer server joined without a stored seed and then cleared; singleplayer worlds use their real seed and are skipped. Without a seed it says "No world seed - use .sh seed <seed>".
+- `chest-index` loads its file when first used on a server and saves it every minute and when you leave, also while the module is off. Its auto-open waits while `storage-looter` runs.
 
 ### Fixed
 

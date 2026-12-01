@@ -300,6 +300,26 @@ Struktur-Locator (Singleplayer, Seed bekannt):
 - [ ] Radien aus der Tabelle im Plan (`docs/superpowers/plans/2026-11-29-structure-locator.md`)
       stichprobenartig an echten Strukturen prüfen und bei Bedarf anpassen
 
+StorageLooter und Chest-Index-Fenster (Singleplayer-Stash: 3 Shulker, 6 Kisten mit Netherite/Diamant/Erde, eigene Endertruhe im Inventar):
+- [ ] Mit Baritone werden Shulker abgebaut und eingelagert, Kisten geleert, Erde bleibt (`whitelist`),
+      Zusammenfassung stimmt; `blacklist` nimmt alles außer der `ignore-list`
+- [ ] Ohne Baritone wartet der Looter mit „Walk closer …“ und arbeitet weiter, sobald man hingeht
+- [ ] Eigene Hotbar, Rüstung und eigene gefüllte Shulker bleiben unberührt, eigene Goldäpfel werden
+      nicht eingelagert
+- [ ] Volles Inventar → leerer Shulker wird gesetzt, gefüllt, abgebaut, eingelagert; keine leere
+      Shulker mehr → Stopp mit Grund
+- [ ] Endertruhe voll → Stopp, Shulker bleiben im Inventar; ohne Endertruhe kein Start
+- [ ] Selbst gesetzte Endertruhe bleibt stehen; mit `pickup-ender-chest` und Behutsamkeit wird sie
+      aufgehoben, ohne Behutsamkeit nicht
+- [ ] Zweiter Account kommt in 64 Blöcke → Pause, `.sh loot` setzt fort und überspringt geleerte Kisten
+- [ ] Treffer durch Mob → Pause, Fallschaden nicht; Tod/Dimensionswechsel → Abbruch
+- [ ] Doppelkiste wird nur einmal geleert
+- [ ] `chest-index` zeigt danach den Rest, abgebaute Shulker sind weg; Auto-Open öffnet während des
+      Laufs nichts
+- [ ] Anti-Cheat-Server mit Default-`action-delay`: kein Kick
+- [ ] `.chest-index gui`: Suche, Filter, Sortierung, *Go* (mit/ohne Baritone), *Waypoint*, *Delete*;
+      `gui-key` bei ausgeschaltetem Modul
+
 ## 2. Bekannte Kleinigkeiten
 
 Alle erledigt (2026-10-31, Details im CHANGELOG). `unfocused-fps-limiter` ist entfernt (siehe 4).
@@ -339,10 +359,8 @@ in `StashHunter/seeds.json` (`.sh seed`, SeedCracker X, Singleplayer).
 
 ### Stash-Auswertung
 
-- **63 StorageLooter:** Container automatisch looten und sortieren. PathSeeker ✅. Hinlaufen und
-  Öffnen gibt es schon (`open-after-walk`, 53).
-- **73 ChestTracker mit GUI:** live gepflegtes Container-Verzeichnis (erweitert 53). BepHax ⚠️.
-- **74 ShulkerOverview:** Shulker-Inhalt im Tooltip, ohne Platzieren. BepHax ⚠️.
+- **74 ShulkerOverview:** Shulker-Inhalt im Tooltip, ohne Platzieren. Entfällt, wird von
+  `better-tooltips` abgedeckt. BepHax ⚠️.
 
 ### Flug und Komfort
 
@@ -409,6 +427,10 @@ in `StashHunter/seeds.json` (`.sh seed`, SeedCracker X, Singleplayer).
   Selbstprüfung gegen falsche Seeds. Nur `normal`/`sensitive`; Mineshafts filtern keine Container.
   SeedCracker X ist optional (`compileOnly` über JitPack, nicht gebündelt). `slime-chunks` nutzt
   denselben Seed, das alte `world-seed` wird dem ersten Server zugewiesen. 47 gestrichen.
+- **63 StorageLooter** und **73 ChestTracker mit GUI** (2026-11-29, clean-room): `storage-looter` (`.sh loot`,
+  Idee aus PathSeeker) und `.chest-index gui` mit `gui-key`; `chest-index` lädt/speichert auch bei
+  ausgeschaltetem Modul. Plan unter `docs/superpowers/plans/2026-11-29-evaluation-looter-gui.md`,
+  Checkliste in Abschnitt 1.
 - **Port auf MC 26.3** (2026-11-28, Branch `port/26.3`): Pins angehoben, Chunk-Paket-API angepasst.
   26.4 offen.
 - **33** `Logger.java` entfernt (alles über `StashHunter.LOG`). **34** echtes Icon.

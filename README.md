@@ -159,6 +159,7 @@ How many points a report needs depends on `sensitivity`:
 | `.sh seed show` | Prints the seed in chat. Minecraft also writes chat lines to `logs/latest.log`, so don't share that log afterwards. |
 | `.sh seed <seed>` | Sets the seed of the current server, as a number or as text (hashed like the Create World screen). It also applies to chunks that are already loaded. |
 | `.sh seed clear` | Forgets the seed of the current server and turns the filter on again if the self-check had turned it off. In singleplayer the world's own seed still applies afterwards. |
+| `.sh loot` | Starts `storage-looter` (turns the module on), or resumes a paused run. It loots the nearest stash this session found within `loot-radius`, otherwise all containers within `loot-radius`. Refuses to start without an ender chest (in your inventory or next to you) and while a stranger is nearby. |
 | `.sh help` | Prints a short command reference in chat. |
 | `.clear-stashes` | Forgets the already reported stashes of the current server (also on disk), so they can be reported again. Existing stash waypoints still prevent a repeat report until you delete them. |
 | `.clear-players` | Forgets the recently reported players, so they are reported again. |
@@ -166,6 +167,7 @@ How many points a report needs depends on `sensitivity`:
 | `.chest-index search <item>` | Lists the 10 indexed containers with the most items whose id contains `<item>` (e.g. `diamond`, `totem`, `elytra`), shulker box contents included, with position and dimension. All finds are outlined in the world for `highlight-seconds`. Click the coordinates: with Baritone, it walks next to the container (like `#goto`) and, with `open-after-walk`, opens it on arrival; without Baritone or for another dimension, they are copied to the clipboard. Click `[+waypoint]` to add a Meteor waypoint for the container (named like `64x diamond (chest-index)`; a second click adds no duplicate). |
 | `.chest-index shulker <name>` | Same for shulker boxes whose custom name contains `<name>` (case doesn't matter), e.g. `kit`. |
 | `.chest-index clear` | Forgets every indexed container of this server (also on disk). |
+| `.chest-index gui` | Opens the chest index window: a searchable table of everything recorded on this server (item or shulker name, *Shulkers only*, *This dimension only*, sort by count, distance or item; up to 500 rows). Per row: *Go* (Baritone walks next to the container, or the coordinates are copied), *Waypoint* and *Delete* (removes the container from the index until it is opened again). Also bound to `gui-key`. |
 
 ### `start` in detail
 
@@ -495,13 +497,13 @@ Marks minecarts stacked in one spot. Stacked chest or hopper minecarts are a com
 
 ### Chest Index (`chest-index`)
 
-Records what chests, trapped chests, barrels and shulker boxes hold, including the contents of shulker boxes inside them, and keeps it per server in a JSON file (see [Files it creates](#files-it-creates)). Search it with `.chest-index search <item>`.
+Records what chests, trapped chests, barrels and shulker boxes hold, including the contents of shulker boxes inside them, and keeps it per server in a JSON file (see [Files it creates](#files-it-creates)). Search it with `.chest-index search <item>` or in the window of `.chest-index gui`. The index loads when you first use it on a server and is saved while the module is off, too.
 
 - **Auto-open:** standing still or walking, the module opens the nearest container in reach, reads it once the server has sent its contents and closes it again, then moves on to the next one. It pauses while a screen is open, while you sneak and during elytra flight (including a stash-hunter flight). Chests under a solid block can't be opened and are skipped. Containers it has opened, or given up on because nothing opened within 2 seconds, are not opened again until the module is toggled or you change dimension.
 - **Containers you open yourself** are indexed too (also with `auto-open` off). They stay open, and the entry is updated while you take things out and once more when you close them.
 - A double chest is one entry for both halves.
 - **Walking to a search result:** a click on green coordinates sends Baritone next to the container. With `open-after-walk` the container is opened once Baritone arrives (after you close the chat), and it stays open like one you opened yourself. Nothing is opened if Baritone stops early (no path, `#stop`), after 3 minutes, or if you change dimension. Auto-open waits meanwhile.
-- The index is saved every minute and when you leave the server or turn the module off, on a background thread so a big index doesn't stutter.
+- The index is saved every minute and when you leave the server (also with the module off) or turn the module off, on a background thread so a big index doesn't stutter.
 
 | Setting | Description | Default |
 | --- | --- | --- |
@@ -511,9 +513,33 @@ Records what chests, trapped chests, barrels and shulker boxes hold, including t
 | `skip-indexed` | Don't auto-open containers that are already in the index, also from earlier sessions. Turn off to refresh it. | true |
 | `chat-feedback` | Report each indexed container in chat (item count, shulker boxes). | true |
 | `open-after-walk` | Open a container once Baritone has walked to it after a click on a search result. Works with the module off, too (the container is then opened but not indexed). | false |
+| `gui-key` | Key that opens the chest index window, same as `.chest-index gui`. Works with the module off, too. | none |
 | `highlight-seconds` | How long `.chest-index search`/`shulker` outline the containers found. Works with the module off, too. | 60 |
 | `highlight-shape`, `highlight-side-color`, `highlight-line-color` | How the found containers are drawn. | Both, cyan |
 | `highlight-tracers` | Draw a line to each found container. | true |
+
+### Storage Looter (`storage-looter`)
+
+Loots a found stash. Start it with `.sh loot` or by turning the module on. It breaks the stash's shulker boxes and picks them up, takes the wanted items out of chests and barrels, packs loose loot into empty shulker boxes and puts every filled shulker box into your ender chest right away. Idea from PathSeeker (StorageLooter), no code taken. Off by default.
+
+- **You need an ender chest** in your inventory or next to you. The looter sets it down itself if needed and leaves it standing; with `pickup-ender-chest` and a silk touch pickaxe in the hotbar it mines it again afterwards.
+- **Your own items stay put:** only what came in during the run is packed or stored. Armor, offhand, your hotbar layout and your own filled shulker boxes are never touched; your own empty shulker boxes may serve as packing boxes (shulker boxes from the stash first).
+- **Targets:** the nearest stash found this session within `loot-radius`, otherwise all containers within `loot-radius`. A double chest is emptied once. The chest index keeps what is left, and shulker boxes it broke are removed from it. While it runs, `chest-index` does not auto-open anything.
+- **Walking:** with Baritone it walks to containers and drops (`use-baritone`). Without, it waits with `Walk closer to <x, y, z>` and goes on when you get there; shulker boxes are then only broken from at most 2 blocks away so the drop lands in reach.
+- **Pause** (progress stays, `.sh loot` resumes and skips emptied containers): a player who isn't a Meteor friend within `player-pause-radius`, damage from an entity (fall damage does not count), or a shulker box drop it could not pick up. **Abort:** death, dimension change or disconnect. **Stop with a reason:** full ender chest (the shulker boxes stay in your inventory), no empty shulker box left.
+- Keep `action-delay` at the default on servers with an anti-cheat.
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `loot-mode` | `whitelist`: take only `loot-list`. `blacklist`: take everything except `ignore-list`. | whitelist |
+| `loot-list` | Items taken in whitelist mode (shulker boxes, netherite and diamond gear and blocks, elytra, totems, golden apples, enchanted books, end crystals, beacons, nether stars). | see description |
+| `ignore-list` | Items left behind in blacklist mode (dirt, stone types, gravel, sand, rotten flesh, bones and similar junk). | see description |
+| `loot-radius` | Without a stash found nearby: loot all containers within this many blocks (4-128). | 32 |
+| `action-delay` | Ticks between two inventory clicks, opens, placements or breaks (1-40). | 4 |
+| `use-baritone` | Walk to containers and drops with Baritone. | true |
+| `pickup-ender-chest` | Mine an ender chest the looter set down again (silk touch pickaxe in the hotbar). | false |
+| `player-pause-radius` | Pause when a stranger comes this close (16-256). | 64 |
+| `notify-discord` | Also send pause, stop, abort and finish messages to the Discord webhook. | false |
 
 ### Cave Disturbance Detector (`cave-disturbance-detector`)
 
