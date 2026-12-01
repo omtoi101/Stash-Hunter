@@ -15,11 +15,12 @@ class LootDecisionTest {
     /** Observation with everything false/empty; tweak via with(). */
     private static final class B {
         boolean dead, dim, disc, stranger, combat, toStore, usable, full, invFull, packing, loose, inReach, baritone;
+        BlockPos farEnderChest;
         List<LootTarget> targets = List.of();
 
         LootObservation build() {
-            return new LootObservation(dead, dim, disc, stranger, combat, toStore, usable, full, invFull, packing,
-                loose, targets, inReach, baritone);
+            return new LootObservation(dead, dim, disc, stranger, combat, toStore, usable, farEnderChest, full, invFull,
+                packing, loose, targets, inReach, baritone);
         }
     }
 
@@ -65,6 +66,21 @@ class LootDecisionTest {
         Decision e = LootDecision.next(c.build());
         assertEquals(LootAction.STOP, e.action());
         assertEquals("No ender chest", e.reason());
+    }
+
+    @Test void placedEnderChestOutOfReachWaitsInsteadOfStopping() {
+        BlockPos chest = new BlockPos(10, 65, -3);
+        B b = obs(); b.toStore = true; b.farEnderChest = chest; b.targets = List.of(CHEST); b.inReach = true;
+        Decision d = LootDecision.next(b.build());
+        assertEquals(LootAction.WAIT, d.action());
+        assertEquals(chest, d.target().pos());
+        assertEquals("Walk closer to the ender chest at 10, 65, -3", d.reason());
+
+        // Usable (in reach, in the inventory or Baritone) still stores; full still stops first.
+        b.usable = true;
+        assertEquals(LootAction.STORE, LootDecision.next(b.build()).action());
+        b.full = true;
+        assertEquals("Ender chest full", LootDecision.next(b.build()).reason());
     }
 
     @Test void fullInventoryPacksWhenAShulkerIsFree() {

@@ -1,5 +1,7 @@
 package com.stashhunter.stashhunter.looter;
 
+import net.minecraft.core.BlockPos;
+
 /** Pure per-tick decision: the first matching rule wins. */
 public final class LootDecision {
     private LootDecision() {}
@@ -21,6 +23,11 @@ public final class LootDecision {
         if (o.shulkerToStore()) {
             if (o.enderChestFull()) return of(LootAction.STOP, "Ender chest full");
             if (o.enderChestUsable()) return of(LootAction.STORE, null);
+            BlockPos far = o.enderChestOutOfReach();
+            if (far != null) {
+                return new Decision(LootAction.WAIT, new LootTarget(far, null, false),
+                    "Walk closer to the ender chest at " + far.getX() + ", " + far.getY() + ", " + far.getZ());
+            }
             return of(LootAction.STOP, "No ender chest");
         }
 

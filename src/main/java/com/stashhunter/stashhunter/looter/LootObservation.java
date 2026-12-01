@@ -1,8 +1,12 @@
 package com.stashhunter.stashhunter.looter;
 
 import java.util.List;
+import net.minecraft.core.BlockPos;
 
-/** Everything the looter knows in one tick. {@code targets} is already ordered. */
+/**
+ * Everything the looter knows in one tick. {@code targets} is already ordered. {@code enderChestOutOfReach}
+ * is a known ender chest block the player has to walk to before storing (no Baritone), or null.
+ */
 public record LootObservation(
     boolean dead,
     boolean dimensionChanged,
@@ -11,6 +15,7 @@ public record LootObservation(
     boolean combatDamage,
     boolean shulkerToStore,
     boolean enderChestUsable,
+    BlockPos enderChestOutOfReach,
     boolean enderChestFull,
     boolean inventoryFull,
     boolean packingShulker,

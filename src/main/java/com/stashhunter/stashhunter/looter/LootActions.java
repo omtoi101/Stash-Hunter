@@ -58,6 +58,9 @@ public final class LootActions {
 
         void enderChestFull();
 
+        /** An ender chest from the inventory now stands at pos. */
+        void enderChestPlaced(BlockPos pos);
+
         void pause(String reason);
 
         void warn(String message);
@@ -308,11 +311,16 @@ public final class LootActions {
                 fail("No free spot to set down the ender chest - move to open ground, then .sh loot");
                 return;
             }
-            chest = found.get();
+            BlockPos spot = found.get();
+            chest = spot;
             placed = true;
             int[] hotbarSlot = {-1};
             steps.add(toHotbar(itemSlot, hotbarSlot));
             steps.add(new Place(chest, hotbarSlot, s -> s.getBlock() instanceof EnderChestBlock, "ender chest"));
+            steps.add(() -> {
+                listener.enderChestPlaced(spot); // the next stores find it again, also out of reach
+                return R.NEXT;
+            });
             steps.add(this::undoSwap);
         } else if (enderChestBlock != null && settings.baritone()) {
             chest = enderChestBlock;

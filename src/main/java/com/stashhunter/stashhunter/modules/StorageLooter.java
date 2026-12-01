@@ -44,6 +44,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.EnderChestBlock;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -151,6 +152,7 @@ public class StorageLooter extends Module {
     private String runDimension;
     private BlockPos areaCenter;
     private boolean enderChestFull;
+    private BlockPos placedEnderChest; // the ender chest this run set down, found again once out of reach
 
     private boolean running;
     private volatile boolean combatHit; // set from the network thread
@@ -158,7 +160,7 @@ public class StorageLooter extends Module {
 
     private final LootActions actions = new LootActions(new LootActions.Settings() {
         @Override public int delay() { return actionDelay.get(); }
-        @Override public boolean baritone() { return baritone(); }
+        @Override public boolean baritone() { return StorageLooter.this.baritone(); }
         @Override public boolean pickupEnderChest() { return pickupEnderChest.get(); }
     }, new LootActions.Listener() {
         @Override public void taken(String itemId, int count) {
@@ -177,6 +179,10 @@ public class StorageLooter extends Module {
 
         @Override public void enderChestFull() {
             enderChestFull = true;
+        }
+
+        @Override public void enderChestPlaced(BlockPos pos) {
+            placedEnderChest = pos;
         }
 
         @Override public void pause(String reason) {
@@ -262,6 +268,7 @@ public class StorageLooter extends Module {
             runDimension = dimension;
             areaCenter = LootArea.center(found);
             enderChestFull = false;
+            placedEnderChest = null;
             packingShulkers.clear();
             actions.reset();
             info("Looting %d containers around %s.", found.size(), xyz(areaCenter));
@@ -289,7 +296,7 @@ public class StorageLooter extends Module {
         if (actions.busy() || mc.player.containerMenu != mc.player.inventoryMenu || !mc.player.containerMenu.getCarried().isEmpty()) {
             // Mid-action (or something is open or carried): only pause and abort are decided now.
             LootDecision.Decision d = LootDecision.next(new LootObservation(dead, dimensionChanged, false, stranger, combat,
-                false, false, false, false, false, false, List.of(), false, false));
+                false, false, null, false, false, false, false, List.of(), false, false));
             if (d.action() == LootAction.ABORT || d.action() == LootAction.PAUSE) end(d.action(), d.reason(), null);
             else actions.tick();
             return;
@@ -303,15 +310,18 @@ public class StorageLooter extends Module {
         OptionalInt packing = PackPlanner.packingShulker(inv, ledger);
         boolean baritone = baritone();
         BlockPos enderChest = toStore.isEmpty() ? null : nearestEnderChest(baritone);
+        if (enderChest == null && !toStore.isEmpty()) enderChest = knownEnderChest(); // may be past the search range by now
         boolean enderChestUsable = InventoryView.find(inventory, LootInventory.ENDER_CHEST) >= 0
             || (enderChest != null && (baritone || mc.player.isWithinBlockInteractionRange(enderChest, 0)));
         List<LootTarget> order = TargetOrder.order(mc.player.blockPosition(), liveTargets(), handled);
         boolean nextInReach = !order.isEmpty() && reachable(order.get(0), baritone);
 
         LootDecision.Decision d = LootDecision.next(new LootObservation(dead, dimensionChanged, false, stranger, combat,
-            !toStore.isEmpty(), enderChestUsable, enderChestFull, PackPlanner.inventoryFull(all),
+            !toStore.isEmpty(), enderChestUsable, enderChestUsable ? null : enderChest, enderChestFull, PackPlanner.inventoryFull(all),
             packing.isPresent() && !toPack.isEmpty(), !toPack.isEmpty(), order, nextInReach, baritone));
 
+        // Any other step in between: a later wait for the same block (the ender chest) is told again.
+        if (d.action() != LootAction.WAIT) lastWaitTarget = null;
         switch (d.action()) {
             case ABORT, PAUSE, STOP, FINISH -> end(d.action(), d.reason(), inv);
             case STORE -> actions.store(toStore, enderChest);
@@ -359,6 +369,7 @@ public class StorageLooter extends Module {
             ledger = null;
             targets = null;
             summary = null;
+            placedEnderChest = null;
         }
         if (isActive()) toggle();
     }
@@ -388,6 +399,7 @@ public class StorageLooter extends Module {
             ledger = null;
             targets = null;
             summary = null;
+            placedEnderChest = null;
             handled.clear();
         }
     }
@@ -417,6 +429,13 @@ public class StorageLooter extends Module {
     private BlockPos nearestEnderChest(boolean baritone) {
         int radius = baritone ? lootRadius.get() : (int) Math.ceil(mc.player.blockInteractionRange()) + 1;
         return LootArea.nearestEnderChest(mc.player.blockPosition(), radius);
+    }
+
+    /** The ender chest this run set down while it may still stand there (an unloaded chunk can't tell), else null. */
+    private BlockPos knownEnderChest() {
+        if (placedEnderChest == null) return null;
+        if (mc.level.isLoaded(placedEnderChest) && !(mc.level.getBlockState(placedEnderChest).getBlock() instanceof EnderChestBlock)) return null;
+        return placedEnderChest;
     }
 
     /** Containers of the nearest stash found this session, else all within loot-radius. Ender chests never. */
