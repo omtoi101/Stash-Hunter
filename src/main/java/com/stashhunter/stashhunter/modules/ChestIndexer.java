@@ -2,6 +2,7 @@ package com.stashhunter.stashhunter.modules;
 
 import com.stashhunter.stashhunter.StashHunter;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
+import com.stashhunter.stashhunter.gui.ChestIndexScreen;
 import com.stashhunter.stashhunter.utils.ChestIndex;
 import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.ContainerReader;
@@ -10,16 +11,22 @@ import com.stashhunter.stashhunter.utils.OpenTracker;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.entity.player.InteractBlockEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.meteor.KeyInputEvent;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.gui.GuiThemes;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.ColorSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
+import meteordevelopment.meteorclient.settings.KeybindSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.utils.Utils;
+import meteordevelopment.meteorclient.utils.misc.Keybind;
+import meteordevelopment.meteorclient.utils.misc.input.KeyAction;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
@@ -102,6 +109,14 @@ public class ChestIndexer extends Module {
         .build()
     );
 
+    // Not Meteor's own key action: that one only runs while the module is on.
+    private final Setting<Keybind> guiKey = sgGeneral.add(new KeybindSetting.Builder()
+        .name("gui-key")
+        .description("Opens the chest index window (also while this module is off). Same as .chest-index gui.")
+        .defaultValue(Keybind.none())
+        .build()
+    );
+
     private final SettingGroup sgHighlight = settings.createGroup("Search Highlight");
 
     private final Setting<Integer> highlightSeconds = sgHighlight.add(new IntSetting.Builder()
@@ -179,6 +194,7 @@ public class ChestIndexer extends Module {
         // have to work then too.
         MeteorClient.EVENT_BUS.subscribe(new HighlightRenderer());
         MeteorClient.EVENT_BUS.subscribe(new WalkThenOpen());
+        MeteorClient.EVENT_BUS.subscribe(new GuiKeyListener());
     }
 
     public boolean opensAfterWalk() {
@@ -238,6 +254,16 @@ public class ChestIndexer extends Module {
         @EventHandler
         private void onGameLeft(GameLeftEvent event) {
             walkTarget = null;
+        }
+    }
+
+    private final class GuiKeyListener {
+        // On release, like Meteor's own key actions: the key press can't type into the new window.
+        @EventHandler
+        private void onKey(KeyInputEvent event) {
+            if (event.action != KeyAction.Release || mc.level == null || mc.player == null || mc.gui.screen() != null) return;
+            Keybind key = guiKey.get();
+            if (key.isSet() && key.matches(event.input)) Utils.screenToOpen = new ChestIndexScreen(GuiThemes.get());
         }
     }
 

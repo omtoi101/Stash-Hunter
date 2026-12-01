@@ -4,21 +4,20 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.stashhunter.stashhunter.baritone.BaritoneBridge;
 import com.stashhunter.stashhunter.modules.ChestIndexer;
+import com.stashhunter.stashhunter.gui.ChestIndexScreen;
 import com.stashhunter.stashhunter.utils.ChestIndex;
+import com.stashhunter.stashhunter.utils.ChestIndexActions;
 import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.DimensionIds;
-import com.stashhunter.stashhunter.utils.ElytraController;
 import com.stashhunter.stashhunter.utils.ServerKey;
-import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.commands.Command;
+import meteordevelopment.meteorclient.gui.GuiThemes;
 import meteordevelopment.meteorclient.systems.modules.Modules;
-import meteordevelopment.meteorclient.systems.waypoints.Waypoint;
-import meteordevelopment.meteorclient.systems.waypoints.Waypoints;
+import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.misc.text.RunnableClickEvent;
 import meteordevelopment.meteorclient.utils.world.Dimension;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -29,8 +28,6 @@ import java.util.stream.Collectors;
 
 public class ChestIndexCommand extends Command {
     private static final int MAX_HITS = 10;
-    // Marks the waypoints this command adds, so a second click on the same result doesn't add another.
-    private static final String WAYPOINT_SUFFIX = " (chest-index)";
 
     public ChestIndexCommand() {
         super("chest-index", "Searches the containers recorded by the chest-index module.");
@@ -41,7 +38,7 @@ public class ChestIndexCommand extends Command {
         builder.executes(context -> {
             ChestIndex index = index();
             if (index == null) return SINGLE_SUCCESS;
-            info("%d containers indexed on this server (%s). Use .chest-index search <item> or .chest-index shulker <name>.",
+            info("%d containers indexed on this server (%s). Use .chest-index search <item>, .chest-index shulker <name> or .chest-index gui.",
                 index.size(), index.file().getFileName());
             return SINGLE_SUCCESS;
         });
@@ -92,6 +89,13 @@ public class ChestIndexCommand extends Command {
                     return SINGLE_SUCCESS;
                 })));
 
+        builder.then(literal("gui").executes(context -> {
+            if (index() == null) return SINGLE_SUCCESS;
+            // Opened after the chat screen has closed, which would replace it otherwise.
+            Utils.screenToOpen = new ChestIndexScreen(GuiThemes.get());
+            return SINGLE_SUCCESS;
+        }));
+
         builder.then(literal("clear").executes(context -> {
             ChestIndex index = index();
             if (index == null) return SINGLE_SUCCESS;
@@ -120,7 +124,6 @@ public class ChestIndexCommand extends Command {
      */
     private Component hitLine(String before, ChestIndex.Entry entry, String label, String server) {
         ChestIndex.Pos pos = entry.pos();
-        BlockPos target = new BlockPos(pos.x(), pos.y(), pos.z());
         String coords = pos.x() + " " + pos.y() + " " + pos.z();
         boolean here = entry.dimension().equals(ChestIndexer.currentDimension());
         boolean canWalk = here && BaritoneBridge.isModLoaded();
@@ -128,7 +131,7 @@ public class ChestIndexCommand extends Command {
         ClickEvent click;
         Component hover;
         if (canWalk) {
-            click = new RunnableClickEvent(() -> walkTo(target, entry.dimension(), server));
+            click = new RunnableClickEvent(() -> ChestIndexActions.walkTo(entry, server));
             boolean opens = Modules.get().get(ChestIndexer.class).opensAfterWalk();
             hover = Component.literal("Click: Baritone walks next to this container (#goto " + coords + ")"
                 + (opens ? " and opens it" : ""));
@@ -143,10 +146,10 @@ public class ChestIndexCommand extends Command {
 
         Dimension dimension = DimensionIds.toMeteor(entry.dimension()); // Meteor waypoints know only the vanilla dimensions
         if (dimension != null) {
-            String name = label + WAYPOINT_SUFFIX;
+            String name = label + ChestIndexActions.WAYPOINT_SUFFIX;
             line.append(Component.literal(" "))
                 .append(link("[+waypoint]", ChatFormatting.GOLD,
-                    new RunnableClickEvent(() -> addWaypoint(name, target, dimension, server)),
+                    new RunnableClickEvent(() -> ChestIndexActions.addWaypoint(entry, label, server)),
                     Component.literal("Click: add the Meteor waypoint \"" + name + "\"")));
         }
         return line;
@@ -157,43 +160,5 @@ public class ChestIndexCommand extends Command {
             .withUnderlined(true)
             .withClickEvent(click)
             .withHoverEvent(new HoverEvent.ShowText(hover)));
-    }
-
-    // The links run when clicked, maybe long after the search and on another server.
-    private boolean sameServer(String server) {
-        if (MeteorClient.mc.level == null) {
-            error("Join a world first.");
-            return false;
-        }
-        if (!server.equals(ServerKey.current())) {
-            error("That search result is from another server.");
-            return false;
-        }
-        return true;
-    }
-
-    private void walkTo(BlockPos target, String dimension, String server) {
-        if (!sameServer(server)) return;
-        if (!dimension.equals(ChestIndexer.currentDimension())) {
-            error("That container is in %s.", dimension);
-        } else if (ElytraController.isActive()) {
-            error("Stop the stash hunter flight first (.stashhunter stop).");
-        } else if (Modules.get().get(ChestIndexer.class).walkTo(target)) {
-            info("Baritone is walking to %s.", target.toShortString());
-        } else {
-            error("Baritone isn't available.");
-        }
-    }
-
-    private void addWaypoint(String name, BlockPos pos, Dimension dimension, String server) {
-        if (!sameServer(server)) return;
-        for (Waypoint waypoint : Waypoints.get()) {
-            if (waypoint.dimension.get() == dimension && waypoint.pos.get().equals(pos) && waypoint.name.get().endsWith(WAYPOINT_SUFFIX)) {
-                info("There already is a waypoint for this container: \"%s\".", waypoint.name.get());
-                return;
-            }
-        }
-        Waypoints.get().add(new Waypoint.Builder().name(name).pos(pos).dimension(dimension).build());
-        info("Added waypoint \"%s\" at %s.", name, pos.toShortString());
     }
 }
