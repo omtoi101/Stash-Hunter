@@ -1,9 +1,9 @@
 name: Publish Development Build
-# Only pushes to the default branch publish the rolling "snapshot" release; PRs are built
+# Pushes to the default branch and port/26.3 publish the rolling "snapshot" release; PRs are built
 # (artifact only) by pull_request.yml, so feature-branch pushes do not overwrite it.
 on:
   push:
-    branches: [main]
+    branches: [main, port/26.3]
 permissions:
   contents: write
 jobs:

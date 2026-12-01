@@ -1,6 +1,25 @@
 # Stash-Hunter — Plan
 
-## Stand (2026-11-10)
+## Stand (2026-11-29)
+
+- Branch `port/26.3`: Port auf **MC 26.3** erledigt (Version `26.3.0-dev`, Build grün, 376 Tests in 58 Suites).
+  Release 26.3.0 kommt in Etappen, Designs und Pläne unter `docs/superpowers/`. In-game-Test auf
+  26.3 offen.
+- **Erkennung per Signal-Score** (59 Base Finder, 56 Portal-Finder, 62 ESP-Suite) ist fertig und
+  dokumentiert (README, CHANGELOG), Build grün. Final-Review-Fixes: jede Spurenart zählt einmal pro
+  Kandidat (Portal + Rahmen = eine Spur), Hinweis ohne starke Art braucht zwei verschiedene Arten,
+  Spuren pro Section zusammengefasst, Classic-Entscheidung in `ClassicRule` getestet. Nächster Schritt: Checkliste „Erkennung (Signal-Score)“
+  und „Singleplayer-Testwelt Erkennung“ in Abschnitt 1 in-game abarbeiten.
+- **Struktur-Locator mit Welt-Seed (44, 45)** ist implementiert und dokumentiert (README, CHANGELOG),
+  Build grün: `structures/` (Platzierung aus dem Seed, `SeedService`/`SeedStore`, Filter nur für
+  CONTAINER, Lockerung, Selbstprüfung), `.sh seed`, SeedCracker X optional (`compileOnly` über JitPack).
+  Final-Review-Fixes: Terrain-Regel (y ≥ 60) für Mansion/End City, Schlüssel „unknown“ ohne Seed,
+  Selbstprüfung ohne Dungeon-Kisten und Mineshafts, `VanillaPlacementDifferentialTest` gegen die 26.3-Klassen.
+  Offen: Platzierungstests gegen echte `/locate`-Daten (Seed 20261128, Datapack unter
+  `src/test/resources/structure-locator/datapack/fixtures`), sobald die `latest.log` des Nutzers da ist;
+  außerdem die Checkliste „Struktur-Locator“ in Abschnitt 1 in-game.
+
+### Stand 2026-11-10
 
 - Branch `code-revision`. Version **26.2.2** ist release-fertig (CHANGELOG `[v26.2.2] - 2026-11-10`):
   101–103 plus **96** Trip-Save im Hintergrund, **53-Rest** für `.chest-index` komplett
@@ -24,9 +43,9 @@ Baritone-Cancel, Landungs-Timeout, Stashfinden, ActivatedSpawnerDetector) und
 
 ## Projekt-Kontext
 
-- Meteor-Client-Addon (Fabric, client-only) für **MC 26.2**, Lizenz **Apache-2.0**.
+- Meteor-Client-Addon (Fabric, client-only) für **MC 26.3**, Lizenz **Apache-2.0**.
 - Loom 1.17.21, **Java 25**, offizielle Mojang-Mappings (MC seit 26.1 unobfuskiert, kein
-  `mappings(...)`), Meteor `26.2-SNAPSHOT`, Baritone `26.2-SNAPSHOT` als Soft-Dependency, Gson.
+  `mappings(...)`), Meteor `26.3-SNAPSHOT`, Baritone `26.3-SNAPSHOT` als Soft-Dependency, Gson.
   Keine Fabric API (nur `fabric-resource-loader-v1`, das Meteor bündelt).
 - Quellen: `src/main/java/com/stashhunter/stashhunter/`
 - Build: `./gradlew build` (Windows: `gradlew.bat build`). Braucht JDK 25 und Netzzugang zu Mojang
@@ -126,6 +145,44 @@ Grundfunktionen:
 - [ ] `.sh altitude <y>` während eines Flugs: Baritone plant auf neuer Höhe neu, GUI-Wert
       `flight-altitude` zieht mit, `.sh resume` nutzt die aktuelle Höhe
 
+Erkennung (Signal-Score, Details in README „How it works“):
+- [ ] `.sh diag` nach einem Flug: Chunks, Signale je Kategorie, abgelehnte Kandidaten je Grund,
+      Hinweise/Stashes; `diagnostics/<server>.log` unter `meteor-client/StashHunter/` füllt sich
+      (nach 5 MB `.log.old`)
+- [ ] Scan-Radius-Hinweis: Flug starten mit `scan-radius` 64 auf einem Server mit View-Distance 12 →
+      Chat schlägt einen größeren Radius vor; bei passendem Radius keine Meldung
+- [ ] `sensitivity` `normal`: ein einzelner Shulker/Endertruhe → „Hint: …“ im Chat, Waypoint
+      `Hint: … at x, y, z`, gelbe ESP-Box; Discord nur mit `discord-hints`; Stash weiter wie bisher
+      (Waypoint `<n> Blocks at …`, Discord)
+- [ ] Hinweis → Stash: am Hinweis weitere Kisten dazustellen (bis zur Stash-Schwelle) → „Stash
+      Updated“ mit Discord, Hinweis-Waypoint ersetzt; nach Neustart des Spiels dasselbe
+- [ ] `classic`: nur Container, `block-detection-threshold`, keine Hinweise, `storage-only-mode`
+      wirkt wieder; `discord-hints` ist ausgeblendet; Verhalten wie 26.2.2
+- [ ] `sensitive`: niedrigere Schwellen (Hinweis ab Score 4, Stash ab 15); Dörfer und Mineshafts
+      bleiben ohne Hinweis
+- [ ] Signals-Schalter: `signs`, `portals`, `entities` usw. ausschalten → die jeweilige Spur löst
+      keinen Hinweis mehr aus (nach dem nächsten Scan)
+- [ ] `dropped-item-esp`: weggeworfene Diamantrüstung/Totem leuchtet bis `render-distance`, andere
+      Items nicht
+- [ ] `mob-gear-esp`: Zombie mit Diamant-Rüstung/Elytra leuchtet; Mob ohne Spielerausrüstung nicht;
+      Meldung verschwindet nach Wegfliegen/Töten (keine alten Hinweise)
+- [ ] `tunnel-esp`: selbst gegrabener 1x1-Schacht, 2-3 hoher Tunnel und Treppe leuchten; Höhlen
+      machen wenig Treffer; `spark`: Tick-Kosten mit `chunks-per-tick` 1 unauffällig, auch beim
+      schnellen Flug über viele neue Chunks
+
+Singleplayer-Testwelt Erkennung (Erwartung mit `sensitivity` `normal`, Standardwerte):
+- [ ] 3 vergrabene Shulker nebeneinander → **Hinweis** (kein Stash)
+- [ ] 10 Shulker dicht beieinander → **Stash**
+- [ ] 1 Endertruhe in einer Höhle → **Hinweis**
+- [ ] Schild mit Text + Bett + Kiste → **Hinweis**
+- [ ] 10 Kisten dicht beieinander → **Stash**
+- [ ] Dungeon (Spawner + 2 Kisten), unverändert → **nichts**
+- [ ] Dorf, unverändert → **nichts**
+- [ ] Ein Netherportal (an oder aus), ein Endportal, eine Betonwand, 1 Block dicke Obsidianwand → **nichts**
+- [ ] Shulker in einem Dungeon → **Hinweis**
+- [ ] Hinweis (z. B. 3 Shulker) später auf 10 Kisten erweitern → **Stash Updated**
+- [ ] Dieselben Lagen mit `classic` → nur der 10-Kisten-Stash, sonst nichts
+
 Scan und Stashes:
 - [ ] `scan-by-distance` (CPU-Last beim Flug), `scan-only-while-flying`
 - [ ] Scan-Cache: Flug mit `scan-radius` 256 findet weiter Stashes, mit `spark` weniger Tick-Zeit;
@@ -163,7 +220,7 @@ Scan und Stashes:
 - [ ] Index-Save im Hintergrund: großer Index (Stash mit Hunderten Kisten), kein Ruckler im
       Minutentakt; Welt verlassen bzw. Spiel aus der Welt heraus schließen → JSON aktuell;
       `.chest-index clear` direkt nach einem Save → Datei bleibt gelöscht
-- [ ] `save-to-xaero` mit Xaero's Minimap 26.2: Stash bekommt einen goldenen `S`-Waypoint im
+- [ ] `save-to-xaero` mit Xaero's Minimap 26.3: Stash bekommt einen goldenen `S`-Waypoint im
       aktuellen Set, er übersteht einen Neustart, die World Map zeigt ihn nach dem Öffnen;
       „Stash Updated“ verschiebt ihn; ohne Xaero kein Fehler im Log
 
@@ -223,6 +280,46 @@ Sonstige Module:
 - [ ] Config bei geöffneter `stash-hunter.properties` (z. B. im Editor) ändern: Änderung landet
       in der Datei, keine `.tmp`-Reste in `meteor-client/`
 
+Struktur-Locator (Singleplayer, Seed bekannt):
+- [ ] Unveränderte Truhen in Dorf, Ancient City, Trial Chamber, Bastion, Festung, End City,
+      Wüstentempel, Schiffswrack, Vergrabenem Schatz und Ruiniertem Portal → keine Meldung;
+      `.sh diag` zeigt „structure (seed): … (<typ> …)“
+- [ ] 6 dichte Kisten außerhalb jeder Struktur → Stash; Shulker in einem Dorf → Hinweis
+- [ ] Dünner Kistenlager-Cluster (zu groß für `max-volume-threshold`) wird mit Seed gemeldet, ohne
+      Seed nicht
+- [ ] `.sh seed` direkt nach dem Betreten mitten in einem Dorf → Filter greift sofort (Nachtragen
+      geladener Chunks)
+- [ ] Falscher Seed auf einem Server → nach einigen Strukturen Chat „World seed placement does not
+      match this server …“, `.sh seed` zeigt „off (seed placement …)“; `.sh seed clear` schaltet
+      wieder frei
+- [ ] SeedCracker X installiert → „World seed received from SeedCracker X“, `.sh seed` zeigt
+      „SeedCracker X“; ohne SeedCracker X kein Fehler im Log
+- [ ] Alter `world-seed`-Wert → beim nächsten Beitritt „Assigned the old slime-chunks world-seed
+      to …“, ein zweiter Server bekommt ihn nicht
+- [ ] `slime-chunks` ohne Seed → „No world seed - use .sh seed <seed>“
+- [ ] Radien aus der Tabelle im Plan (`docs/superpowers/plans/2026-11-29-structure-locator.md`)
+      stichprobenartig an echten Strukturen prüfen und bei Bedarf anpassen
+
+StorageLooter und Chest-Index-Fenster (Singleplayer-Stash: 3 Shulker, 6 Kisten mit Netherite/Diamant/Erde, eigene Endertruhe im Inventar):
+- [ ] Mit Baritone werden Shulker abgebaut und eingelagert, Kisten geleert, Erde bleibt (`whitelist`),
+      Zusammenfassung stimmt; `blacklist` nimmt alles außer der `ignore-list`
+- [ ] Ohne Baritone wartet der Looter mit „Walk closer …“ und arbeitet weiter, sobald man hingeht
+- [ ] Eigene Hotbar, Rüstung und eigene gefüllte Shulker bleiben unberührt, eigene Goldäpfel werden
+      nicht eingelagert
+- [ ] Volles Inventar → leerer Shulker wird gesetzt, gefüllt, abgebaut, eingelagert; keine leere
+      Shulker mehr → Stopp mit Grund
+- [ ] Endertruhe voll → Stopp, Shulker bleiben im Inventar; ohne Endertruhe kein Start
+- [ ] Selbst gesetzte Endertruhe bleibt stehen; mit `pickup-ender-chest` und Behutsamkeit wird sie
+      aufgehoben, ohne Behutsamkeit nicht
+- [ ] Zweiter Account kommt in 64 Blöcke → Pause, `.sh loot` setzt fort und überspringt geleerte Kisten
+- [ ] Treffer durch Mob → Pause, Fallschaden nicht; Tod/Dimensionswechsel → Abbruch
+- [ ] Doppelkiste wird nur einmal geleert
+- [ ] `chest-index` zeigt danach den Rest, abgebaute Shulker sind weg; Auto-Open öffnet während des
+      Laufs nichts
+- [ ] Anti-Cheat-Server mit Default-`action-delay`: kein Kick
+- [ ] `.chest-index gui`: Suche, Filter, Sortierung, *Go* (mit/ohne Baritone), *Waypoint*, *Delete*;
+      `gui-key` bei ausgeschaltetem Modul
+
 ## 2. Bekannte Kleinigkeiten
 
 Alle erledigt (2026-10-31, Details im CHANGELOG). `unfocused-fps-limiter` ist entfernt (siehe 4).
@@ -251,38 +348,19 @@ Neue Module/Settings sind opt-in bzw. standardmäßig aus.
 ### Welt-Seed (44, 45, 47)
 
 Im Multiplayer ist der Seed client-seitig nicht verfügbar. Im Singleplayer über
-`getSingleplayerServer().overworld().getSeed()`. Das Setting `world-seed` existiert schon
-(Slime-Chunks, 46) und kann als Basis dienen.
+`getSingleplayerServer().overworld().getSeed()`. Seit dem Struktur-Locator liegt der Seed pro Server
+in `StashHunter/seeds.json` (`.sh seed`, SeedCracker X, Singleplayer).
 
-- **44 Struktur-Locator mit `world-seed`** (mittel, hoher Nutzen): Strukturen aus dem Seed
-  vorausberechnen und als Overlay/Waypoints zeigen. Macht `filterNaturalStructures` exakt und
-  liefert Flugziele.
-- **45 Seed-Cracking** (hoch): Seed aus beobachteten Daten zurückrechnen (wie SeedCrackerX),
-  z. B. mit `KaptainWutax/Seedfinding` (Lizenz prüfen). Nur im eigenen Thread, Fortschritt im HUD,
-  opt-in und klar gekennzeichnet (auf öffentlichen Servern meist unerwünscht).
-- **47 Erz-/Biom-Vorhersage** (baut auf 44 auf): Scan-Ziele priorisieren, uninteressante Biome
-  überspringen.
-
-### Port auf MC 26.3/26.4
-
-Wegen der `26.2`-Pins (`minecraft_version`, `meteor-client: ~26.2-`, Meteor/Baritone
-`26.2-SNAPSHOT`) lädt das Mod nicht auf neueren Versionen. Meteor gibt es schon als
-`26.3-SNAPSHOT`. Bei Bedarf die Pins anheben, `fabric-resource-loader-v1` (hart gepinnt) prüfen,
-`xaero_minimap_version` (gibt es als `fabric-26.3-…`) mitziehen, bauen und testen.
+- ~~**44 Struktur-Locator mit `world-seed`**~~ ✅ erledigt (2026-11-29), siehe Abschnitt 5. Als
+  Overlay/Waypoints/Flugziele gibt es ihn noch nicht, er filtert nur Container.
+- ~~**45 Seed-Cracking**~~ ✅ über die optionale Mod SeedCracker X gelöst (der Seed wird über deren API
+  übernommen), kein eigenes Cracking.
+- ~~**47 Erz-/Biom-Vorhersage**~~ gestrichen (nicht gewollt).
 
 ### Stash-Auswertung
 
-- **63 StorageLooter:** Container automatisch looten und sortieren. PathSeeker ✅. Hinlaufen und
-  Öffnen gibt es schon (`open-after-walk`, 53).
-- **73 ChestTracker mit GUI:** live gepflegtes Container-Verzeichnis (erweitert 53). BepHax ⚠️.
-- **74 ShulkerOverview:** Shulker-Inhalt im Tooltip, ohne Platzieren. BepHax ⚠️.
-
-### Erkennung
-
-- **56 PortalPatternFinder:** entfernte/kaputte Nether-Portale als Base-Signal. Trouser-Streak ⛔.
-- **59 Base Finder:** Base-Erkennung über Spieleraktivität. PathSeeker ✅.
-- **62 ESP-Suite:** PotESP, MobGearESP, DroppedItemESP, EntityClusterESP, Hole/Tunnel/Stair-ESP.
-  Nur die von PathSeeker selbst geschriebenen ✅ übernehmen, Rest clean-room.
+- **74 ShulkerOverview:** Shulker-Inhalt im Tooltip, ohne Platzieren. Entfällt, wird von
+  `better-tooltips` abgedeckt. BepHax ⚠️.
 
 ### Flug und Komfort
 
@@ -336,6 +414,25 @@ Wegen der `26.2`-Pins (`minecraft_version`, `meteor-client: ~26.2-`, Meteor/Bari
 - **Phase 5 Architektur (28–32):** Logik in getestete Klassen ausgelagert (StashClustering,
   GridWaypoints, TrailAnalysis, ChunkDataFormat), statischer Modul-Lookup und kaputte Reflection
   entfernt, Logging vereinheitlicht, Spotless + JUnit.
+- **59 Base Finder** (2026-11-28, clean-room): Base-Erkennung über Spuren (Schilder, Betten, Portale,
+  Bedrock, Entities, Module) als Signal-Score mit Hinweis/Stash-Stufen und `sensitivity`
+  (`classic`/`normal`/`sensitive`), `.sh diag` und Diagnose-Log (`signals/`, Spec unter `docs/superpowers/`).
+- **56 Portal-Finder** (2026-11-28): offene Portale und Obsidian-Rahmen (`signals/PortalFrames`) sind
+  Spuren im Signal-Score (Gruppe `portals`).
+- **62 ESP-Suite** (2026-11-28): `dropped-item-esp`, `mob-gear-esp` (auch schwache Spur) und
+  `tunnel-esp` (Hole/Tunnel/Stair); PotESP als `UNNATURAL_POT`-Signal, EntityClusterESP über Stacked-Minecarts/Entity-Signale.
+- **44, 45 Struktur-Locator** (2026-11-29): Der Seed (`.sh seed`, SeedCracker X, Singleplayer; Speicher
+  `StashHunter/seeds.json`) berechnet Strukturen (`structures/`); Container darin werden nicht mehr
+  gemeldet (`structure (seed)`), Lockerung von Volumen/Dichte außerhalb (`relax-with-seed`),
+  Selbstprüfung gegen falsche Seeds. Nur `normal`/`sensitive`; Mineshafts filtern keine Container.
+  SeedCracker X ist optional (`compileOnly` über JitPack, nicht gebündelt). `slime-chunks` nutzt
+  denselben Seed, das alte `world-seed` wird dem ersten Server zugewiesen. 47 gestrichen.
+- **63 StorageLooter** und **73 ChestTracker mit GUI** (2026-11-29, clean-room): `storage-looter` (`.sh loot`,
+  Idee aus PathSeeker) und `.chest-index gui` mit `gui-key`; `chest-index` lädt/speichert auch bei
+  ausgeschaltetem Modul. Plan unter `docs/superpowers/plans/2026-11-29-evaluation-looter-gui.md`,
+  Checkliste in Abschnitt 1.
+- **Port auf MC 26.3** (2026-11-28, Branch `port/26.3`): Pins angehoben, Chunk-Paket-API angepasst.
+  26.4 offen.
 - **33** `Logger.java` entfernt (alles über `StashHunter.LOG`). **34** echtes Icon.
   **38** `meteor-client: ~26.2-` (`>=26.2` hätte jede Meteor-Pre-Release abgelehnt).
   **39** Loader 0.20.1. **40/42** Fabric API komplett entfernt. **41** Loom 1.17.21 (1.18.4 braucht

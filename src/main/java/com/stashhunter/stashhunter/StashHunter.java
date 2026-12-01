@@ -1,5 +1,6 @@
 package com.stashhunter.stashhunter;
 
+import com.stashhunter.stashhunter.utils.ChestIndexStore;
 import com.stashhunter.stashhunter.utils.ChunkPacketDecoder;
 import com.stashhunter.stashhunter.utils.Config;
 import com.stashhunter.stashhunter.utils.DiscordWebhook;
@@ -14,6 +15,7 @@ import com.stashhunter.stashhunter.modules.AltitudeLossDetector;
 import com.stashhunter.stashhunter.modules.NewerNewChunks;
 import com.stashhunter.stashhunter.modules.StackedMinecartDetector;
 import com.stashhunter.stashhunter.modules.StashHunterModule;
+import com.stashhunter.stashhunter.modules.StorageLooter;
 import com.stashhunter.stashhunter.modules.StuckDetector;
 import com.stashhunter.stashhunter.modules.AutoElytraRepair;
 import com.stashhunter.stashhunter.modules.SlimeChunkOverlay;
@@ -24,6 +26,10 @@ import com.stashhunter.stashhunter.modules.AutoFirework;
 import com.stashhunter.stashhunter.modules.OnlinePlayerActivityDetector;
 import com.stashhunter.stashhunter.modules.PlayerAlarms;
 import com.stashhunter.stashhunter.modules.AutoLogout;
+import com.stashhunter.stashhunter.modules.DroppedItemEsp;
+import com.stashhunter.stashhunter.modules.MobGearEsp;
+import com.stashhunter.stashhunter.modules.TunnelEsp;
+import com.stashhunter.stashhunter.structures.SeedService;
 import com.mojang.logging.LogUtils;
 import meteordevelopment.meteorclient.addons.GithubRepo;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
@@ -46,6 +52,7 @@ public class StashHunter extends MeteorAddon {
 
         Config.load();
         Config.validate();
+        SeedService.init();
 
         // No Fabric API lifecycle events available; a JVM hook flushes the debounced config save,
         // a trip save still queued and the queued webhooks. Local files first: they're fast,
@@ -57,6 +64,7 @@ public class StashHunter extends MeteorAddon {
         }, "StashHunter-Shutdown"));
 
         ChunkPacketDecoder.init();
+        ChestIndexStore.init();
 
         // Modules
         Modules.get().add(new StashHunterModule());
@@ -73,7 +81,11 @@ public class StashHunter extends MeteorAddon {
         Modules.get().add(new AutoLogout());
         Modules.get().add(new StackedMinecartDetector());
         Modules.get().add(new ChestIndexer());
+        Modules.get().add(new StorageLooter());
         Modules.get().add(new CaveDisturbanceDetector());
+        Modules.get().add(new DroppedItemEsp());
+        Modules.get().add(new MobGearEsp());
+        Modules.get().add(new TunnelEsp());
 
         // Commands
         Commands.add(new StashHunterCommand());

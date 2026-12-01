@@ -4,6 +4,57 @@ All notable changes to Stash-Hunter. Newest version first, format based on [Keep
 
 One line per change. How a feature works and what each setting does is in the [README](README.md); the full reasoning behind a change is in the commit history. Build, test and code changes that don't affect players are listed under **Development**.
 
+## [Unreleased]
+
+### Added
+
+- **Signal score detection.** The scan now rates everything it finds by weight: containers, shulker boxes and ender chests, plus player traces (signs, unnatural blocks, portals, builds above Y 260 and on the Nether roof, placed bedrock, item frames, named and traded mobs, animals with chests, beds and other base blocks, and the findings of `activated-spawner-detector`, `stacked-minecarts` and `cave-disturbance-detector`). Natural look-alikes (skeleton and wither skeleton skulls, dragon heads, waxed copper, natural bedrock, End gateways, elytra in item frames) are ignored.
+- **Hints.** Small finds, such as a single shulker box or ender chest or a few traces together, are reported as a hint: chat, a waypoint named `Hint: <what> at <x, y, z>`, yellow Stash ESP outline, and Discord with `discord-hints`. A single trace never makes a hint.
+- **Each kind of trace counts once per candidate.** A portal (its blocks and its obsidian frame), a lit end portal, a concrete wall, map art or a Nether roof highway is one trace and never a hint or stash on its own; a hint without a shulker box or ender chest needs two different kinds of signals. Shulker boxes, ender chests and containers still count per block.
+- **`sensitivity`** (`classic`, `normal`, `sensitive`; default `normal`) and `discord-hints` settings; `classic` keeps the 26.2.2 container-only detection without hints.
+- **Signals settings group** with one switch per trace group (`signs`, `unnatural-blocks`, `portals`, `high-builds`, `bedrock`, `entities`, `other-modules`, `base-blocks`), and `hint-side-color` / `hint-line-color` in the Stash ESP group.
+- **Hint to stash:** a hint that grows into a stash reports **"Stash Updated"** (also on Discord) and replaces the hint waypoint, even across sessions.
+- **`.sh diag`** and a diagnostics log `meteor-client/StashHunter/diagnostics/<server>.log` (rejected candidates with reason, 5 MB then `.old`), plus a chat hint to raise `scan-radius` when the server sends chunks well beyond it.
+- **`dropped-item-esp`**, **`mob-gear-esp`** and **`tunnel-esp`** (new modules, off by default, clean-room): outline valuable dropped items, mobs with player gear (also a weak trace) and shafts, tunnels and staircases dug by players (`chunks-per-tick` keeps the scan cost per tick small).
+- **Seed structure locator.** With the world seed, containers inside vanilla structures (villages, ancient cities, trial chambers, strongholds, mansions, outposts, temples, shipwrecks, buried treasure, igloos, ocean ruins, ruined portals, fortresses, bastions, End cities) are no longer reported as stashes; shulker boxes, ender chests and traces are never filtered, mineshafts never filter containers. Only in `normal` and `sensitive`; `classic` is unchanged. Settings `use-seed-structures` and `relax-with-seed` (bigger and sparser container groups outside structures are kept).
+- **`.sh seed`** shows the source of the server's world seed and whether the filter is on; `.sh seed <seed>`, `.sh seed show` (prints the seed in chat, so don't share `logs/latest.log` afterwards) and `.sh seed clear`. The seed is stored per server in `meteor-client/StashHunter/seeds.json` and never sent anywhere.
+- **SeedCracker X** (optional mod): its cracked world seed is taken over automatically ("World seed received from SeedCracker X").
+- Placement self-check: if the seed's structures show no loot on a server (at least 10 judged, under 30 % hits), the filter turns itself off for that server with a chat message.
+- Candidates that the seed filter removed completely are listed in `.sh diag` with their structures, for example `structure (seed): 3 (village 2, ancient city 1)`.
+- **`storage-looter`** (new module, off by default, idea from PathSeeker): `.sh loot` loots a found stash: it breaks and picks up the shulker boxes, takes the wanted items (`loot-mode`, `loot-list`, `ignore-list`) out of containers, packs loose loot into empty shulker boxes and stores every filled one in your ender chest. Your own items stay untouched; it pauses for strangers (`player-pause-radius`) and damage and aborts on death or dimension change.
+- **`.chest-index gui`** and the `gui-key` setting open a window with search, filters, sorting and *Go*, *Waypoint* and *Delete* buttons for the recorded containers.
+
+### Changed
+
+- **Minecraft 26.3.** Stash-Hunter now requires Minecraft 26.3, Meteor Client 26.3 and, optionally, Baritone and Xaero's Minimap for 26.3. Stay on 26.2.2 for Minecraft 26.2.
+- `block-detection-threshold` now means containers: `normal` needs at most 6, `sensitive` at most 4; `classic` uses it as before. `storage-only-mode` only acts in `classic`.
+- Shulker boxes and ender chests count as containers for a stash; the structure filters (volume, density, dungeon, spawner distance) only apply to chests, barrels and the like, not to shulker boxes, ender chests or traces.
+- `notification-density-threshold` only guards stashes found by the container count alone; stashes that reach the stash score always get their waypoint and Discord message.
+- `activated-spawner-detector` also reports spawners of natural structures that have blocks placed or removed around them (farms) as traces.
+- `slime-chunks` uses the seed of `.sh seed` (or SeedCracker X, or the singleplayer world) and no longer has a visible `world-seed` setting. An old `world-seed` value is assigned to the first multiplayer server joined without a stored seed and then cleared; singleplayer worlds use their real seed and are skipped. Without a seed it says "No world seed - use .sh seed <seed>".
+- `chest-index` loads its file when first used on a server and saves it every minute and when you leave, also while the module is off. Its auto-open waits while `storage-looter` runs.
+
+### Fixed
+
+- A one-thick obsidian wall or a solid obsidian block no longer counts as many portal frames.
+- Pauses for `auto-elytra-repair` no longer print the diagnostics summary and the `scan-radius` advice each time; the flight period runs on through the repair.
+- Moving entities no longer make a reported stash look grown ("Stash Updated").
+- Mobs with player gear are no longer counted twice when `mob-gear-esp` is on.
+- With the `bedrock` group on, the scan no longer walks the natural bedrock layers block by block every scan.
+- `activated-spawner-detector` reads spawner tags null-safely: the 26.3 chunk packet can carry a spawner without a tag, which counts as an empty tag now.
+
+### Development
+
+- New package `signals/` (`SignalKind` weights, `Sensitivity`, `SignalScoring`, `SignalClusterer`, `ContainerFilter`, `SignalHub`, `ReportGate`, `ScanDiagnostics`, `DiagnosticsLog`, `ScanRadiusAdvice`, `WaypointNames`, `NaturalBedrock`, `PortalFrames`, `EntitySignalIndex`, `SignalCollapse` (one trace signal per kind and chunk section), `ClassicRule` (the classic decision, tested on 26.2.2 fixtures), `FlightPeriods`) with unit tests; `StashReporter` reports hints and stashes, `StashHunterModule` feeds the scan into the score.
+- `utils/SpawnerTags` (+ test) holds the spawner tag reading without Minecraft static initialisers, so it can be unit tested.
+- `utils/MobGear` (+ test) and tests for the dirty-chunk tracking and scan budget of `tunnel-esp`.
+- Pins: Minecraft 26.3, Baritone 26.3-SNAPSHOT, Xaero fabric-26.3-26.6.2, fabric-resource-loader-v1 3.0.4+ba0d6c0d5d; Loom stays at 1.17.21.
+- `ClientboundLevelChunkWithLightPacket` is a record in 26.3 (`x()`, `z()`, `chunkData()`); block entity tags are read with `forEachBlockEntityTag`.
+- `ChunkPacketDecoder` reads the chunk sections itself, because `LevelChunk.replaceWithPacketData` now also creates block entities.
+- `utils/DimensionIds` (+ test): Meteor 26.3 dropped `Dimension.toString()` returning the vanilla id, which hid the `.chest-index` `[+waypoint]` link.
+- New package `structures/` (structure kinds and radii, placement math, `SeedService`, `SeedStore`, `StructureLocator`, `SeedEvidence` for the self-check) with unit tests; the structure-set data is read from the Minecraft jar and the filter stays off if it is missing. Placement tests against real `/locate` data are still pending.
+- SeedCracker X is compiled against `com.github.19MisterX98:SeedcrackerX:2.15.6` from JitPack (`compileOnly`, not bundled; it is not on Modrinth). `seedcrackerx` entrypoint and `suggests` in `fabric.mod.json`; without the mod nothing of it is loaded.
+
 ## [v26.2.2] - 2026-11-10
 
 Builds and passes all unit tests; in-game testing is still pending.

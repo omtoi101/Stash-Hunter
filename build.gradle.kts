@@ -50,6 +50,19 @@ repositories {
             includeGroup("maven.modrinth")
         }
     }
+    // SeedCracker X (optional, compile-time only). It is not on Modrinth; JitPack builds it from
+    // the GitHub tag and is only asked for this one group.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "JitPack"
+                url = uri("https://jitpack.io")
+            }
+        }
+        filter {
+            includeGroup("com.github.19MisterX98")
+        }
+    }
     maven {
         name = "Fabric"
         url = uri("https://maven.fabricmc.net/")
@@ -70,8 +83,8 @@ dependencies {
     // No Fabric API: the only hook it provided (client disconnect) is covered by Meteor's GameLeftEvent.
     // Meteor bundles fabric-resource-loader-v1 (this exact version); its injected interfaces show up
     // in Minecraft's own class signatures, so javac needs the module to compile. Runtime comes from Meteor.
-    // Hard pin: when porting to a newer MC/Meteor, take the version from Meteor's bundled jars list.
-    compileOnly("net.fabricmc.fabric-api:fabric-resource-loader-v1:2.0.13+9edec1269e")
+    // Hard pin (26.3 / fabric-api 0.162.0+26.3): when porting to a newer MC/Meteor, take the version from Meteor's bundled jars list.
+    compileOnly("net.fabricmc.fabric-api:fabric-resource-loader-v1:3.0.4+ba0d6c0d5d")
 
     // Meteor
     implementation("meteordevelopment:meteor-client:${providers.gradleProperty("minecraft_version").get()}-SNAPSHOT")
@@ -93,6 +106,15 @@ dependencies {
     // com.stashhunter.stashhunter.xaero.XaeroBridge, like Baritone above. The version must match
     // the Minecraft version; take it from https://modrinth.com/mod/xaeros-minimap/versions.
     compileOnly("maven.modrinth:xaeros-minimap:${providers.gradleProperty("xaero_minimap_version").get()}")
+
+    // SeedCracker X (optional / soft dependency, MIT): compileOnly, never bundled. Only its API
+    // interface is used, by com.stashhunter.stashhunter.seedcracker.SeedCrackerEntrypoint, which
+    // SeedCracker X itself calls through the "seedcrackerx" entrypoint - without the mod it is never
+    // loaded. Not transitive: its own dependencies (cloth-config, seedfinding) are not needed to compile.
+    // Versions: https://github.com/19MisterX98/SeedcrackerX/releases (must have built on jitpack.io).
+    compileOnly("com.github.19MisterX98:SeedcrackerX:${providers.gradleProperty("seedcrackerx_version").get()}") {
+        isTransitive = false
+    }
 
     // No separate Gson dependency: Minecraft ships Gson and puts it on the classpath already.
 

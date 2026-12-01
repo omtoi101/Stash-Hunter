@@ -65,3 +65,9 @@ logs/
 graphify-out/
 # Scratch previews
 icon_preview.png
+
+# ---- Internal planning and handoff notes (not for the public repo) ----
+docs/superpowers/
+.superpowers/
+CLAUDE-HANDOFF.md
+DSH-HANDOFF.md
