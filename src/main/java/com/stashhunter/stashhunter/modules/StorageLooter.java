@@ -35,6 +35,7 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.player.PlayerUtils;
 import meteordevelopment.orbit.EventHandler;
+import meteordevelopment.orbit.EventPriority;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
@@ -140,6 +141,8 @@ public class StorageLooter extends Module {
 
     // Session (cleared on disconnect): containers emptied or given up.
     private final Set<BlockPos> handled = new HashSet<>();
+    // Packing shulker boxes a pause left standing, now targets: breaking them empties no stash container.
+    private final Set<BlockPos> packingShulkers = new HashSet<>();
 
     // The run; kept over a pause, dropped on stop, finish and abort.
     private LootLedger ledger;
@@ -165,7 +168,7 @@ public class StorageLooter extends Module {
         @Override public void handled(BlockPos pos, BlockPos pair, boolean looted) {
             handled.add(pos);
             if (pair != null) handled.add(pair);
-            if (looted && summary != null) summary.containerEmptied();
+            if (looted && summary != null && !packingShulkers.remove(pos)) summary.containerEmptied();
         }
 
         @Override public void shulkerStored() {
@@ -208,7 +211,8 @@ public class StorageLooter extends Module {
         // Turned off by hand: like a pause, progress stays.
         running = false;
         actions.cancel();
-        info("Paused - resume with .sh loot.");
+        String line = "Paused - resume with .sh loot.";
+        info("%s", line + leftShulkerNote(line));
     }
 
     /** Starts a new run, or resumes the paused one in this dimension. Refusals turn the module off. */
@@ -235,6 +239,16 @@ public class StorageLooter extends Module {
         }
         String dimension = ChestIndexer.currentDimension();
         if (ledger != null && dimension.equals(runDimension)) {
+            BlockPos placed = actions.takePlacedShulker();
+            if (placed != null) {
+                // The packing shulker box the pause left standing: broken and picked up like a stash shulker.
+                targets = new ArrayList<>(targets);
+                targets.removeIf(t -> t.pos().equals(placed));
+                targets.add(new LootTarget(placed, null, true));
+                handled.remove(placed);
+                packingShulkers.add(placed);
+            }
+            actions.resumeLeftDrop(); // a shulker box left on the ground is picked up before the next decision
             info("Resuming: %d containers left.", TargetOrder.order(mc.player.blockPosition(), targets, handled).size());
         } else {
             List<LootTarget> found = findTargets();
@@ -248,6 +262,7 @@ public class StorageLooter extends Module {
             runDimension = dimension;
             areaCenter = LootArea.center(found);
             enderChestFull = false;
+            packingShulkers.clear();
             actions.reset();
             info("Looting %d containers around %s.", found.size(), xyz(areaCenter));
         }
@@ -324,6 +339,7 @@ public class StorageLooter extends Module {
             case ABORT -> "Aborted: " + reason + ".";
             default -> "Finished: nothing left to loot.";
         };
+        line += leftShulkerNote(line);
         List<String> lines = new ArrayList<>();
         lines.add(line);
         if (action == LootAction.STOP || action == LootAction.FINISH) {
@@ -347,6 +363,12 @@ public class StorageLooter extends Module {
         if (isActive()) toggle();
     }
 
+    // " A shulker box is still at x, y, z." when the stopped action left one in the world and the line doesn't name it.
+    private String leftShulkerNote(String line) {
+        BlockPos left = actions.leftShulker();
+        return left == null || line.contains(xyz(left)) ? "" : " A shulker box is still at " + xyz(left) + ".";
+    }
+
     @EventHandler
     private void onPacket(PacketEvent.Receive event) {
         if (!running || !(event.packet instanceof ClientboundDamageEventPacket packet)) return;
@@ -358,7 +380,9 @@ public class StorageLooter extends Module {
 
     // Subscribed for good: a disconnect clears the session's handled containers also while the module is off.
     private final class SessionListener {
-        @EventHandler
+        // Before Modules.onGameLeft, which would call onDeactivate (a pause) on the still active module:
+        // this way the run aborts with chat and Discord, and the module is off before Meteor saves it.
+        @EventHandler(priority = EventPriority.HIGHEST)
         private void onGameLeft(GameLeftEvent event) {
             end(LootAction.ABORT, "Disconnected", null);
             ledger = null;

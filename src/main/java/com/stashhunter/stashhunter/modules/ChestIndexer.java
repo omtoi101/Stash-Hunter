@@ -323,7 +323,9 @@ public class ChestIndexer extends Module {
         BlockPos pos = event.result.getBlockPos();
         if (!isIndexable(mc.level.getBlockState(pos))) return;
         BlockPos clicked = pos.immutable();
-        opener.clicked(clicked, clicked.equals(autoTarget), ticks);
+        // While storage-looter runs, auto-open is paused, so a click on a stale autoTarget is the
+        // looter's: read it like a container the player opened instead of closing it.
+        opener.clicked(clicked, clicked.equals(autoTarget) && !StorageLooter.isRunning(), ticks);
     }
 
     @EventHandler

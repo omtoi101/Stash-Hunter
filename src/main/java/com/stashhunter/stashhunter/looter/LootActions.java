@@ -84,6 +84,8 @@ public final class LootActions {
     private static final int DROP_TIMEOUT = 200;
     private static final int WALK_TIMEOUT = 20 * 180;
     private static final int DROP_RADIUS = 3;
+    // Item entities are tracked much further out; closer than this a drop that isn't there is gone.
+    private static final int GONE_DISTANCE = 16;
 
     private final Settings settings;
     private final Listener listener;
@@ -99,6 +101,11 @@ public final class LootActions {
     private int swappedHotbar = -1;
     private boolean toolSwapped;
     private boolean walking;
+
+    // What a stopped action left in the world, taken over by the resume.
+    private BlockPos packSpot; // the running pack's spot, from its place click until the box is broken again
+    private BlockPos placedShulker; // a packing shulker box that may still stand there
+    private final Deque<Step> leftDrop = new ArrayDeque<>(); // a broken shulker box's pickup and the steps after it
 
     public LootActions(Settings settings, Listener listener) {
         this.settings = settings;
@@ -138,17 +145,78 @@ public final class LootActions {
         }
     }
 
-    /** Stops the running action and undoes its open menu, tool/hotbar swap and Baritone goal. */
+    /**
+     * Stops the running action and undoes its open menu, tool/hotbar swap and Baritone goal. A
+     * shulker box it leaves in the world is kept for {@link #leftShulker()} and the resume.
+     */
     public void cancel() {
+        noteLeftovers();
         cleanup();
         steps.clear();
         cooldown = 0;
     }
 
-    /** Forgets spots a placement failed on (new run). */
+    /** Forgets spots a placement failed on and shulker boxes left by the last run (new run). */
     public void reset() {
         cancel();
         badSpots.clear();
+        placedShulker = null;
+        leftDrop.clear();
+    }
+
+    /**
+     * Where a shulker box the stopped action left in the world is: the packing shulker box it set
+     * down, or a broken one whose drop isn't in the inventory yet. Null if there is none.
+     */
+    public BlockPos leftShulker() {
+        if (placedShulker != null && shulkerBlockAt(placedShulker)) return placedShulker;
+        Pickup pickup = leftPickup();
+        return pickup == null ? null : pickup.where();
+    }
+
+    /** On resume: the packing shulker box the stopped action left standing (to break again), once; null if none. */
+    public BlockPos takePlacedShulker() {
+        BlockPos pos = placedShulker;
+        placedShulker = null;
+        return pos != null && shulkerBlockAt(pos) ? pos : null;
+    }
+
+    /** On resume: picks up the shulker box drop the stopped action left behind, before anything else. */
+    public void resumeLeftDrop() {
+        Pickup pickup = leftPickup();
+        if (pickup == null) return;
+        pickup.resume();
+        if (settings.baritone() && !inReach(pickup.at)) steps.add(new Walk(pickup.at));
+        steps.addAll(leftDrop);
+        leftDrop.clear();
+    }
+
+    private Pickup leftPickup() {
+        for (Step step : leftDrop) {
+            if (step instanceof Pickup pickup) return pickup;
+        }
+        return null;
+    }
+
+    // Before a stop: remembers a packing shulker box that may stand at its spot, and a broken shulker
+    // box whose drop isn't picked up yet (with the steps that still follow its pickup).
+    private void noteLeftovers() {
+        if (packSpot != null) placedShulker = packSpot;
+        packSpot = null;
+        if (mc.level == null || mc.player == null) return;
+        for (Step step : steps) {
+            if (step instanceof Pickup pickup && pickup.recover && pickup.armed && !pickup.picked() && !shulkerBlockAt(pickup.at)) {
+                leftDrop.clear();
+                for (Step s : steps) {
+                    if (!(s instanceof Walk)) leftDrop.add(s); // the resume walks there itself
+                }
+                return;
+            }
+        }
+    }
+
+    private static boolean shulkerBlockAt(BlockPos pos) {
+        return mc.level != null && mc.level.getBlockState(pos).getBlock() instanceof ShulkerBoxBlock;
     }
 
     // ---- actions ----
@@ -159,14 +227,18 @@ public final class LootActions {
 
     public void breakShulker(LootTarget target) {
         BlockPos pos = target.pos();
-        Pickup pickup = new Pickup(pos, InventoryView::isShulker, () -> LootInventory.shulkers(inventory()), "Shulker box");
+        Pickup pickup = new Pickup(pos, InventoryView::isShulker, () -> LootInventory.shulkers(inventory()), "Shulker box", true);
         steps.add(new Break(pos, () -> ToolChoice.forShulker(hotbar()), false, pickup::arm));
         steps.add(() -> {
             deleteFromIndex(pos);
-            listener.handled(pos, null, true);
             return R.NEXT;
         });
         steps.add(pickup);
+        // Done only once its drop is in the inventory; a stop before that keeps the pickup for the resume.
+        steps.add(() -> {
+            listener.handled(pos, null, true);
+            return R.NEXT;
+        });
     }
 
     public void lootContainer(LootTarget target, Predicate<ItemStack> wanted) {
@@ -176,7 +248,7 @@ public final class LootActions {
             skip(target, "The chest at " + xyz(pos) + " is blocked from above - skipping it.");
             return;
         }
-        Take take = new Take(wanted);
+        Take take = new Take(pos, wanted);
         BlockPos[] pair = {target.pair()};
         steps.add(new Open(pos, () -> skip(target, "Could not open the container at " + xyz(pos) + " - skipping it.")));
         steps.add(take);
@@ -201,18 +273,23 @@ public final class LootActions {
         BlockPos spot = found.get();
         int[] hotbarSlot = {-1};
         steps.add(toHotbar(shulkerSlot, hotbarSlot));
+        steps.add(() -> {
+            packSpot = spot; // from the place click on, a stop may leave the box standing there
+            return R.NEXT;
+        });
         steps.add(new Place(spot, hotbarSlot, s -> s.getBlock() instanceof ShulkerBoxBlock, "shulker box"));
         steps.add(this::undoSwap);
         steps.add(new Open(spot, () -> fail("Could not open the shulker box at " + xyz(spot))));
         steps.add(new Put(slots, () -> {}, () -> {}));
         steps.add(this::close);
-        Pickup pickup = new Pickup(spot, InventoryView::isShulker, () -> LootInventory.shulkers(inventory()), "Shulker box");
+        Pickup pickup = new Pickup(spot, InventoryView::isShulker, () -> LootInventory.shulkers(inventory()), "Shulker box", true);
         steps.add(new Break(spot, () -> ToolChoice.forShulker(hotbar()), false, pickup::arm));
-        steps.add(pickup);
         steps.add(() -> {
+            packSpot = null; // broken: from here on a stop leaves its drop (kept with the pickup), not the box
             deleteFromIndex(spot); // chest-index may have read it while it stood
             return R.NEXT;
         });
+        steps.add(pickup);
     }
 
     /**
@@ -251,7 +328,7 @@ public final class LootActions {
         if (placed && settings.pickupEnderChest()) {
             // Only with a silk touch pickaxe: without it the ender chest breaks into obsidian.
             Pickup pickup = new Pickup(at, s -> InventoryView.id(s).equals(LootInventory.ENDER_CHEST),
-                () -> LootInventory.count(inventory(), LootInventory.ENDER_CHEST), "Ender chest");
+                () -> LootInventory.count(inventory(), LootInventory.ENDER_CHEST), "Ender chest", false);
             steps.add(new Break(at, () -> ToolChoice.forEnderChest(hotbar()), true, pickup::arm));
             steps.add(pickup);
         }
@@ -327,17 +404,24 @@ public final class LootActions {
 
     /** Quick-moves wanted items out of the open container until none is left or the inventory is full. */
     private final class Take implements Step {
+        private final BlockPos pos;
         private final Predicate<ItemStack> wanted;
         boolean full;
 
-        Take(Predicate<ItemStack> wanted) {
+        Take(BlockPos pos, Predicate<ItemStack> wanted) {
+            this.pos = pos;
             this.wanted = wanted;
         }
 
         @Override
         public R run() {
             AbstractContainerMenu m = menu;
-            if (m == null || mc.player.containerMenu != m) return R.NEXT; // closed by the server
+            if (m == null || mc.player.containerMenu != m) {
+                // Closed by the server, the player or another mod: interrupted, not emptied. It stays
+                // undone and gets opened again after the resume.
+                fail("The container at " + xyz(pos) + " was closed before it was emptied");
+                return R.WAIT;
+            }
             if (!m.getCarried().isEmpty()) return R.WAIT;
             Inventory inventory = mc.player.getInventory();
             for (Slot slot : m.slots) {
@@ -504,27 +588,50 @@ public final class LootActions {
         private final Predicate<ItemStack> isItem;
         private final IntSupplier count;
         private final String name;
+        final boolean recover; // a shulker box: a stop before its pickup keeps this step for the resume
         private int before;
+        boolean armed;
+        private boolean resumed;
+        private BlockPos seen;
         private int start = -1;
         private int lastWalk = -100;
         private boolean walked;
 
-        Pickup(BlockPos at, Predicate<ItemStack> isItem, IntSupplier count, String name) {
+        Pickup(BlockPos at, Predicate<ItemStack> isItem, IntSupplier count, String name, boolean recover) {
             this.at = at;
             this.isItem = isItem;
             this.count = count;
             this.name = name;
+            this.recover = recover;
         }
 
         /** Called when breaking starts: the drop may be picked up on the tick the block breaks. */
         void arm() {
             before = count.getAsInt();
             start = -1;
+            armed = true;
+        }
+
+        /** Runs again after a pause (same count as before the break); the drop may be gone by now. */
+        void resume() {
+            start = -1;
+            lastWalk = -100;
+            walked = false;
+            resumed = true;
+        }
+
+        boolean picked() {
+            return count.getAsInt() > before;
+        }
+
+        /** Where the drop was seen last, else the broken block. */
+        BlockPos where() {
+            return seen != null ? seen : at;
         }
 
         @Override
         public R run() {
-            if (count.getAsInt() > before) {
+            if (picked()) {
                 if (walked) {
                     BaritoneBridge.cancel();
                     walking = false;
@@ -534,11 +641,22 @@ public final class LootActions {
             if (start < 0) start = tick;
             ItemEntity drop = mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(DROP_RADIUS), e -> isItem.test(e.getItem()))
                 .stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(Vec3.atCenterOf(at)))).orElse(null);
+            if (drop != null) seen = drop.blockPosition();
             if (drop != null && settings.baritone() && tick - lastWalk >= 20 && !BaritoneBridge.isGoalActive()) {
                 lastWalk = tick;
                 if (BaritoneBridge.startGetToBlock(drop.blockPosition())) walking = walked = true;
             }
             int waited = tick - start;
+            if (resumed && drop == null && waited > DROP_APPEAR && mc.player.blockPosition().distSqr(at) <= GONE_DISTANCE * GONE_DISTANCE) {
+                // Picked up by hand or despawned during the pause: nothing left to pick up here.
+                if (walking) {
+                    BaritoneBridge.cancel();
+                    walking = false;
+                }
+                listener.warn("No shulker box left on the ground at " + xyz(at) + " - going on.");
+                steps.clear();
+                return R.WAIT;
+            }
             if ((drop == null && waited > DROP_APPEAR) || waited > DROP_TIMEOUT) {
                 fail(name + " dropped at " + xyz(drop != null ? drop.blockPosition() : at) + " - pick it up, then .sh loot");
             }
@@ -595,6 +713,7 @@ public final class LootActions {
     }
 
     private void fail(String reason) {
+        noteLeftovers();
         cleanup();
         steps.clear();
         cooldown = 0;
