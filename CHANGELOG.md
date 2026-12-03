@@ -2,7 +2,7 @@
 
 All notable changes to Stash-Hunter. Newest version first, format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-One line per change. How a feature works and what each setting does is in the [README](README.md); the full reasoning behind a change is in the commit history. Build, test and code changes that don't affect players are listed under **Development**.
+One line per change. How a feature works and what each setting does is in the [reference](docs/REFERENCE.md); the full reasoning behind a change is in the commit history. Build, test and code changes that don't affect players are listed under **Development**.
 
 ## [Unreleased]
 
